@@ -141,7 +141,168 @@ document.addEventListener('DOMContentLoaded', function() {
     tooltipTriggerList.forEach(function(el) {
         new bootstrap.Tooltip(el);
     });
+
+    // Inicializar paneles de firma manuscrita (HTML5 Canvas: mouse + táctil)
+    inicializarPanelesFirma();
 });
+
+// ============================================================
+// PANEL DE FIRMA MANUSCRITA (HTML5 CANVAS - MOUSE / TÁCTIL)
+// ============================================================
+function inicializarPanelesFirma() {
+    document.querySelectorAll('[data-firma-pad]').forEach(function(widget) {
+        if (widget.dataset.firmaInit === '1') return;
+        widget.dataset.firmaInit = '1';
+
+        const canvas = widget.querySelector('[data-firma-pad] .firma-pad-canvas') || widget.querySelector('canvas');
+        const hiddenInput = widget.querySelector('[data-firma-input]');
+        const clearBtn = widget.querySelector('[data-firma-clear]');
+        const placeholder = widget.querySelector('.firma-pad-placeholder');
+        const errorEl = widget.querySelector('[data-firma-error]');
+        if (!canvas || !hiddenInput) return;
+
+        const ctx = canvas.getContext('2d');
+        const targetHeight = parseInt(canvas.getAttribute('height') || '130', 10);
+        let dibujando = false;
+        let tieneTrazo = false;
+        let ultimoPunto = null;
+
+        function configurarTrazo() {
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2.2;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+        }
+
+        function ajustarTamanoCanvas(preservar) {
+            const wrap = canvas.parentElement;
+            if (!wrap) return;
+            const cssWidth = Math.floor(wrap.clientWidth);
+            if (cssWidth <= 0) return;
+
+            const prevData = (preservar && tieneTrazo) ? canvas.toDataURL('image/png') : null;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            canvas.width = Math.floor(cssWidth * dpr);
+            canvas.height = Math.floor(targetHeight * dpr);
+            canvas.style.width = cssWidth + 'px';
+            canvas.style.height = targetHeight + 'px';
+
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            configurarTrazo();
+
+            if (prevData) {
+                const img = new Image();
+                img.onload = function() {
+                    ctx.drawImage(img, 0, 0, cssWidth, targetHeight);
+                };
+                img.src = prevData;
+            }
+        }
+
+        function obtenerPosicion(ev) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: ev.clientX - rect.left,
+                y: ev.clientY - rect.top
+            };
+        }
+
+        function guardarFirma() {
+            if (!tieneTrazo) {
+                hiddenInput.value = '';
+                return;
+            }
+            hiddenInput.value = canvas.toDataURL('image/png');
+        }
+
+        function limpiarFirma() {
+            const rect = canvas.getBoundingClientRect();
+            ctx.clearRect(0, 0, rect.width || canvas.width, rect.height || canvas.height);
+            tieneTrazo = false;
+            hiddenInput.value = '';
+            if (placeholder) placeholder.classList.remove('d-none');
+            if (errorEl) errorEl.classList.add('d-none');
+            widget.classList.remove('firma-invalida');
+        }
+
+        canvas.addEventListener('pointerdown', function(ev) {
+            if (ev.button !== undefined && ev.button !== 0 && ev.pointerType === 'mouse') return;
+            ev.preventDefault();
+            if (canvas.width === 0 || canvas.clientWidth === 0) ajustarTamanoCanvas(false);
+            if (canvas.setPointerCapture) {
+                try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+            }
+            dibujando = true;
+            ultimoPunto = obtenerPosicion(ev);
+            ctx.beginPath();
+            ctx.moveTo(ultimoPunto.x, ultimoPunto.y);
+            ctx.lineTo(ultimoPunto.x + 0.1, ultimoPunto.y + 0.1);
+            ctx.stroke();
+
+            tieneTrazo = true;
+            if (placeholder) placeholder.classList.add('d-none');
+            if (errorEl) errorEl.classList.add('d-none');
+            widget.classList.remove('firma-invalida');
+        });
+
+        canvas.addEventListener('pointermove', function(ev) {
+            if (!dibujando) return;
+            ev.preventDefault();
+            const pt = obtenerPosicion(ev);
+            if (ultimoPunto) {
+                ctx.beginPath();
+                ctx.moveTo(ultimoPunto.x, ultimoPunto.y);
+                ctx.lineTo(pt.x, pt.y);
+                ctx.stroke();
+            }
+            ultimoPunto = pt;
+        });
+
+        function terminarTrazo(ev) {
+            if (!dibujando) return;
+            dibujando = false;
+            ultimoPunto = null;
+            guardarFirma();
+        }
+
+        canvas.addEventListener('pointerup', terminarTrazo);
+        canvas.addEventListener('pointercancel', terminarTrazo);
+        canvas.addEventListener('pointerleave', function(ev) {
+            if (dibujando && ev.pointerType === 'mouse') terminarTrazo(ev);
+        });
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', limpiarFirma);
+        }
+
+        const form = widget.closest('form');
+        if (form) {
+            form.addEventListener('submit', function(ev) {
+                guardarFirma();
+                if (widget.dataset.firmaRequired === '1' && !tieneTrazo) {
+                    ev.preventDefault();
+                    if (errorEl) errorEl.classList.remove('d-none');
+                    widget.classList.add('firma-invalida');
+                    widget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
+        }
+
+        const modal = widget.closest('.modal');
+        if (modal) {
+            modal.addEventListener('shown.bs.modal', function() {
+                ajustarTamanoCanvas(true);
+            });
+        }
+
+        window.addEventListener('resize', function() {
+            ajustarTamanoCanvas(true);
+        });
+
+        ajustarTamanoCanvas(false);
+    });
+}
 
 // ============================================================
 // FEFO - Helpers para selección de lotes
@@ -235,8 +396,69 @@ function crearGraficoStock(canvasId, data) {
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-                legend: { position: 'bottom' }
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        boxWidth: 12,
+                        padding: 8,
+                        font: { size: 11 }
+                    }
+                }
             }
         }
     });
 }
+
+/**
+ * Protección global contra doble envío (doble clic) en formularios POST.
+ * Respeta validaciones previas (e.defaultPrevented), confirmaciones globales
+ * y paneles de firma manuscrita antes de deshabilitar el botón de envío.
+ */
+(function inicializarProteccionDobleEnvio() {
+    document.addEventListener('submit', function(ev) {
+        const form = ev.target;
+        if (!form || form.tagName !== 'FORM') return;
+        const method = (form.getAttribute('method') || 'get').toLowerCase();
+        if (method !== 'post') return;
+        if (form.dataset.noDoubleSubmitGuard === '1') return;
+
+        // Si ya está enviándose un POST real, bloquear segundo envío
+        if (form.dataset.submitting === '1') {
+            ev.preventDefault();
+            return;
+        }
+
+        // Esperar al microtask posterior para respetar ev.preventDefault() de otros listeners (confirm/firma/AJAX)
+        const submitter = ev.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+        queueMicrotask(function() {
+            if (ev.defaultPrevented) return;
+            form.dataset.submitting = '1';
+            if (submitter && !submitter.disabled) {
+                submitter.dataset.prevDisabled = '0';
+                submitter.disabled = true;
+                submitter.setAttribute('aria-busy', 'true');
+            }
+            // Respaldo de seguridad (ej. descargas o respuesta lenta): liberar tras 8s
+            setTimeout(function() {
+                delete form.dataset.submitting;
+                if (submitter && submitter.dataset.prevDisabled === '0') {
+                    submitter.disabled = false;
+                    submitter.removeAttribute('aria-busy');
+                    delete submitter.dataset.prevDisabled;
+                }
+            }, 8000);
+        });
+    });
+
+    // Restaurar botones al volver con el botón Atrás (bfcache)
+    window.addEventListener('pageshow', function() {
+        document.querySelectorAll('form[data-submitting="1"]').forEach(function(form) {
+            delete form.dataset.submitting;
+            form.querySelectorAll('[data-prev-disabled="0"]').forEach(function(btn) {
+                btn.disabled = false;
+                btn.removeAttribute('aria-busy');
+                delete btn.dataset.prevDisabled;
+            });
+        });
+    });
+})();

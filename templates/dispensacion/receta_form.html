@@ -1,14 +1,33 @@
 {% extends 'base.html' %}
 {% block title %}Nueva Receta{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <h4><i class="bi bi-file-earmark-plus me-2"></i>Registrar Nueva Receta</h4>
-    <div class="card mt-3"><div class="card-body">
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-file-earmark-plus"></i>Registrar Nueva Receta</h1>
+        <p class="page-subtitle">Ingreso de prescripción médica asistencial con validación normativa D.S. 404/405 y control de vigencia</p>
+    </div>
+    <div class="page-actions">
+        <a href="{% url 'dispensacion:receta_list' %}" class="btn btn-surface">
+            <i class="bi bi-arrow-left"></i>Volver a Recetas
+        </a>
+    </div>
+</div>
+<div class="card"><div class="card-body">
         <form method="post">{% csrf_token %}
             <div class="row g-3">
                 <div class="col-md-3"><label class="form-label">N° Receta</label><input type="text" name="numero_receta" class="form-control" required></div>
                 <div class="col-md-3"><label class="form-label">Paciente</label><select name="paciente" class="form-select" required>{% for p in pacientes %}<option value="{{ p.pk }}">{{ p.rut }} - {{ p.nombre_completo }}</option>{% endfor %}</select></div>
-                <div class="col-md-3"><label class="form-label">Médico Prescriptor</label><select name="medico" class="form-select" required>{% for m in medicos %}<option value="{{ m.pk }}">{{ m }}</option>{% endfor %}</select></div>
+                <div class="col-md-3">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label mb-0">Médico Prescriptor</label>
+                        {% if user.rol == 'admin' %}
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold text-danger" data-bs-toggle="modal" data-bs-target="#modalNuevoMedicoRapido">
+                            <i class="bi bi-plus-circle me-1"></i>Nuevo
+                        </button>
+                        {% endif %}
+                    </div>
+                    <select name="medico" id="selectMedicoReceta" class="form-select" required>{% for m in medicos %}<option value="{{ m.pk }}">{{ m }}</option>{% endfor %}</select>
+                </div>
                 <div class="col-md-3"><label class="form-label">Tipo de Receta</label><select name="tipo" class="form-select">{% for val, label in tipos_receta %}<option value="{{ val }}">{{ label }}</option>{% endfor %}</select></div>
                 <div class="col-md-3"><label class="form-label">Fecha Emisión</label><input type="date" name="fecha_emision" class="form-control" required></div>
                 <div class="col-md-3"><label class="form-label">Fecha Vencimiento</label><input type="date" name="fecha_vencimiento" class="form-control" required></div>
@@ -24,12 +43,74 @@
                     <div class="col-md-2"><input type="number" name="dias_tratamiento" class="form-control" placeholder="Días" value="30"></div>
                 </div>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-secondary mt-2" onclick="agregarMedicamento()"><i class="bi bi-plus me-1"></i>Agregar medicamento</button>
-            <div class="col-12"><label class="form-label">Observaciones</label><textarea name="observaciones" class="form-control" rows="2"></textarea></div>
-            <div class="mt-4"><button type="submit" class="btn btn-cesfam"><i class="bi bi-check-circle me-1"></i>Guardar Receta</button> <a href="{% url 'dispensacion:receta_list' %}" class="btn btn-outline-secondary ms-2">Cancelar</a></div>
+            <button type="button" class="btn btn-sm btn-soft-primary btn-compact-action mt-2" onclick="agregarMedicamento()"><i class="bi bi-plus"></i>Agregar medicamento</button>
+            <div class="col-12 mt-3"><label class="form-label">Observaciones</label><textarea name="observaciones" class="form-control" rows="2"></textarea></div>
+            {% if user.rol == 'admin' %}
+            <div class="mt-3 p-3 rounded border border-warning bg-warning bg-opacity-10">
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" name="permitir_error_normativo" id="chkPermitirErrorNormativo">
+                    <label class="form-check-label fw-semibold text-dark" for="chkPermitirErrorNormativo">
+                        <i class="bi bi-mortarboard-fill text-warning me-1"></i>Permitir error normativo intencional (caso de evaluación docente)
+                    </label>
+                    <div class="form-text mt-1">
+                        Opcional solo para el docente: permite precargar una receta con tipo inválido (ej. Morfina en Receta Simple) para que el estudiante la identifique y anule en ventanilla. Sin marcar, el sistema valida estrictamente D.S. 404/405.
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+            <div class="mt-4 d-flex flex-wrap gap-2"><button type="submit" class="btn btn-cesfam"><i class="bi bi-check-circle me-1"></i>Guardar Receta</button> <a href="{% url 'dispensacion:receta_list' %}" class="btn btn-surface">Cancelar</a></div>
         </form>
     </div></div>
+
+{% if user.rol == 'admin' %}
+<!-- Modal Registro Rápido de Médico Prescriptor en vivo (Exclusivo Admin) -->
+<div class="modal fade" id="modalNuevoMedicoRapido" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-heart-pulse text-danger me-2"></i>Registrar Médico Prescriptor</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="formNuevoMedicoRapido">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="alert alert-danger py-2 small d-none" id="errMedicoRapido"></div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">RUT <span class="text-danger">*</span></label>
+                            <input type="text" name="rut" class="form-control" data-validate-rut placeholder="Ej: 15.234.567-8" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Registro SIS <span class="text-danger">*</span></label>
+                            <input type="text" name="registro_sis" class="form-control" placeholder="Ej: MED-61099" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Especialidad</label>
+                            <input type="text" name="especialidad" class="form-control" placeholder="Ej: Medicina Familiar">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Nombres <span class="text-danger">*</span></label>
+                            <input type="text" name="nombres" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Apellido Paterno <span class="text-danger">*</span></label>
+                            <input type="text" name="apellido_paterno" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Apellido Materno</label>
+                            <input type="text" name="apellido_materno" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam"><i class="bi bi-check-lg me-1"></i>Guardar y Seleccionar</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
+{% endif %}
 {% endblock %}
 {% block extra_js %}
 <script>
@@ -40,5 +121,44 @@ function agregarMedicamento() {
     clone.querySelectorAll('input, select').forEach(el => el.value = '');
     container.appendChild(clone);
 }
+{% if user.rol == 'admin' %}
+(function() {
+    const form = document.getElementById('formNuevoMedicoRapido');
+    const sel = document.getElementById('selectMedicoReceta');
+    const errEl = document.getElementById('errMedicoRapido');
+    if (!form || !sel) return;
+    form.addEventListener('submit', async function(ev) {
+        ev.preventDefault();
+        if (errEl) errEl.classList.add('d-none');
+        const fd = new FormData(form);
+        const csrf = form.querySelector('input[name="csrfmiddlewaretoken"]').value;
+        try {
+            const resp = await fetch("{% url 'core:api_medico_crear' %}", {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-CSRFToken': csrf },
+                body: fd
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                throw new Error(data.error || 'Error al registrar médico.');
+            }
+            const opt = document.createElement('option');
+            opt.value = data.medico.id;
+            opt.textContent = data.medico.text;
+            sel.appendChild(opt);
+            sel.value = String(data.medico.id);
+            form.reset();
+            const modalEl = document.getElementById('modalNuevoMedicoRapido');
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        } catch (err) {
+            if (errEl) {
+                errEl.textContent = err.message;
+                errEl.classList.remove('d-none');
+            }
+        }
+    });
+})();
+{% endif %}
 </script>
 {% endblock %}

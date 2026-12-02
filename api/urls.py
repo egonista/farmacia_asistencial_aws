@@ -17,7 +17,6 @@ router.register(r'recetas', views.RecetaViewSet, basename='receta')
 router.register(r'dispensaciones', views.DispensacionViewSet, basename='dispensacion')
 
 urlpatterns = [
-    path('health/', views.health_check, name='health_check'),
     path('token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('', include(router.urls)),

@@ -2,23 +2,23 @@
 {% load static %}
 {% block title %}Comprobante de Dispensación #{{ dispensacion.id }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3 no-print">
-    <div>
-        <h4 class="fw-bolder mb-0"><i class="bi bi-file-earmark-check-fill text-success me-2"></i>Comprobante Oficial de Dispensación Asistencial #{{ dispensacion.id }}</h4>
-        <p class="text-muted small mb-0">Comprobante de entrega de tratamiento con registro de lotes e individualización de quien retira</p>
+<div class="page-header no-print">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-file-earmark-check-fill"></i>Comprobante Oficial de Dispensación Asistencial #{{ dispensacion.id }}</h1>
+        <p class="page-subtitle">Comprobante de entrega de tratamiento con registro de lotes e individualización de quien retira</p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-        <button type="button" onclick="window.print()" class="btn btn-cesfam">
-            <i class="bi bi-printer-fill me-1"></i>Imprimir Orden / Comprobante Oficial
-        </button>
+    <div class="page-actions">
         {% if user.rol == 'tecnico' or user.rol == 'quimico' %}
-        <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-outline-dark">
-            <i class="bi bi-clipboard2-check me-1"></i>Volver a Ventanilla
+        <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-surface">
+            <i class="bi bi-clipboard2-check"></i>Volver a Ventanilla
         </a>
         {% endif %}
-        <a href="{% url 'dispensacion:historial' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i>Historial
+        <a href="{% url 'dispensacion:historial' %}" class="btn btn-surface">
+            <i class="bi bi-arrow-left"></i>Historial
         </a>
+        <button type="button" onclick="window.print()" class="btn btn-soft-primary">
+            <i class="bi bi-printer-fill"></i>Imprimir Orden / Comprobante Oficial
+        </button>
     </div>
 </div>
 
@@ -160,7 +160,7 @@
                     <td class="fw-bolder fs-6 text-center">{{ d.cantidad }}</td>
                     <td>
                         {% if d.fefo_override %}
-                        <span class="badge bg-warning text-dark">Override Autorizado</span>
+                        <span class="badge bg-warning text-dark">Cambio de Lote Justificado</span>
                         <div class="small text-muted mt-1">Justificación: {{ d.justificacion_override }}</div>
                         {% else %}
                         <span class="badge bg-success"><i class="bi bi-check-lg me-1"></i>FEFO Estricto</span>
@@ -173,8 +173,15 @@
     </div>
 
     <!-- Pie de Firmas y Responsabilidad Sanitaria -->
-    <div class="row g-4 mt-2 pt-4 border-top">
+    <div class="row g-4 mt-2 pt-3 border-top documento-firmas-bloque">
         <div class="col-6 text-center">
+            <div class="firma-render-slot">
+                {% if dispensacion.firma_dispensador %}
+                <img src="{{ dispensacion.firma_dispensador }}" alt="Firma de {{ dispensacion.usuario_dispensador.get_full_name }}" class="firma-manuscrita-img">
+                {% else %}
+                <span class="firma-cursiva-auto">{{ dispensacion.usuario_dispensador.get_full_name|default:dispensacion.usuario_dispensador.username }}</span>
+                {% endif %}
+            </div>
             <div class="border-top border-dark mx-auto pt-2" style="max-width: 280px;">
                 <div class="fw-bold small">{{ dispensacion.usuario_dispensador.get_full_name }}</div>
                 <div class="text-muted" style="font-size: 0.75rem;">
@@ -184,6 +191,15 @@
             </div>
         </div>
         <div class="col-6 text-center">
+            <div class="firma-render-slot">
+                <span class="firma-cursiva-auto">
+                    {% if dispensacion.retiro_tercero and dispensacion.tercero_autorizado %}
+                        {{ dispensacion.tercero_autorizado.nombre_completo }}
+                    {% else %}
+                        {{ dispensacion.receta.paciente.nombre_completo }}
+                    {% endif %}
+                </span>
+            </div>
             <div class="border-top border-dark mx-auto pt-2" style="max-width: 280px;">
                 <div class="fw-bold small">
                     {% if dispensacion.retiro_tercero and dispensacion.tercero_autorizado %}

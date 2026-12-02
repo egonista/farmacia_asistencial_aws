@@ -1,20 +1,20 @@
 {% extends 'base.html' %}
 {% block title %}Arsenal Farmacológico{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-    <div>
-        <h4 class="fw-bolder mb-0"><i class="bi bi-capsule-pill text-danger me-2"></i>Catálogo de Medicamentos e Insumos Clínicos</h4>
-        <p class="text-muted small mb-0 mt-1">Arsenal oficial del establecimiento con clasificación terapéutica, control de stock mínimo y medicamentos controlados</p>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-capsule-pill"></i>Catálogo de Medicamentos e Insumos Clínicos</h1>
+        <p class="page-subtitle">Arsenal oficial del establecimiento con clasificación terapéutica, control de stock mínimo y medicamentos controlados</p>
     </div>
-    <div class="page-header-actions">
+    <div class="page-actions">
         {% if user.rol == 'admin' or user.rol == 'quimico' or user.rol == 'tecnico' %}
-        <a href="{% url 'farmacia:lote_crear' %}" class="btn btn-outline-dark btn-sm">
-            <i class="bi bi-box-seam me-1"></i>Ingresar Lote FEFO
+        <a href="{% url 'farmacia:lote_crear' %}" class="btn btn-soft-primary">
+            <i class="bi bi-box-seam"></i>Ingresar Lote FEFO
         </a>
         {% endif %}
         {% if user.rol == 'admin' or user.rol == 'quimico' %}
-        <button type="button" class="btn btn-cesfam btn-sm" data-bs-toggle="modal" data-bs-target="#modalNuevoMedicamento">
-            <i class="bi bi-plus-circle me-1"></i>+ Nuevo Medicamento / Insumo
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalNuevoMedicamento">
+            <i class="bi bi-plus-circle"></i>Nuevo Medicamento / Insumo
         </button>
         {% endif %}
     </div>
@@ -40,65 +40,72 @@
         </form>
         <div id="liveResultsMedicamentos">
         <div class="table-responsive">
-            <table class="table table-cesfam align-middle">
+            <table class="table table-cesfam align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>Código</th>
-                        <th>Medicamento (DCI)</th>
-                        <th>Concentración</th>
-                        <th>Forma Farmacéutica</th>
+                        <th>Medicamento (DCI) / Código</th>
                         <th>Categoría</th>
-                        <th>Stock Total</th>
-                        <th>Stock Mín.</th>
+                        <th>Stock (Vitrina / Bodega)</th>
+                        <th>Mín.</th>
                         <th>Estado</th>
-                        <th>Acciones</th>
+                        <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                 {% for m in medicamentos %}
                 <tr>
-                    <td class="whitespace-nowrap text-nowrap"><code class="fw-bold">{{ m.codigo }}</code></td>
                     <td>
-                        <strong>{{ m.nombre_generico }}</strong>
-                        {% if m.es_controlado %}<span class="badge bg-danger ms-1">CONTROLADO</span>{% endif %}
+                        <div class="d-flex flex-wrap align-items-center gap-1">
+                            <strong class="text-dark">{{ m.nombre_generico }}</strong>
+                            <span class="text-muted small">{{ m.concentracion }}</span>
+                            {% if m.es_estupefaciente %}
+                            <span class="badge bg-danger" style="font-size: 0.65rem;">D.S. 404 · ESTUPEFACIENTE</span>
+                            {% elif m.es_psicotropico %}
+                            <span class="badge bg-danger" style="font-size: 0.65rem;">D.S. 405 · PSICOTRÓPICO</span>
+                            {% elif m.es_controlado %}
+                            <span class="badge bg-danger" style="font-size: 0.65rem;">CONTROLADO</span>
+                            {% endif %}
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mt-1" style="font-size: 0.75rem;">
+                            <code class="fw-bold">{{ m.codigo }}</code>
+                            <span class="text-muted">{{ m.forma_farmaceutica }}</span>
+                        </div>
                     </td>
-                    <td>{{ m.concentracion }}</td>
-                    <td>{{ m.forma_farmaceutica }}</td>
-                    <td><span class="badge bg-secondary">{{ m.categoria.nombre }}</span></td>
-                    <td>
+                    <td><span class="badge bg-secondary badge-wrap">{{ m.categoria.nombre }}</span></td>
+                    <td class="whitespace-nowrap text-nowrap">
                         <div class="fw-bold fs-6 lh-sm">{{ m.stock_total }}</div>
-                        <div class="text-muted text-nowrap" style="font-size: 0.72rem;">Vitrina: {{ m.stock_vitrina }} · Bodega: {{ m.stock_bodega }}</div>
+                        <div class="text-muted" style="font-size: 0.72rem;">Vit.: {{ m.stock_vitrina }} · Bod.: {{ m.stock_bodega }}</div>
                     </td>
-                    <td class="text-muted small">{{ m.stock_minimo }}</td>
-                    <td>
+                    <td class="text-muted small text-nowrap">{{ m.stock_minimo }}</td>
+                    <td class="whitespace-nowrap text-nowrap">
                         {% if m.en_quiebre %}
                         <span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>QUIEBRE</span>
                         {% else %}
                         <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>ÓPTIMO</span>
                         {% endif %}
                     </td>
-                    <td class="whitespace-nowrap text-nowrap">
+                    <td class="text-end whitespace-nowrap text-nowrap">
                         <div class="d-inline-flex flex-nowrap align-items-center gap-1">
                             {% if user.rol == 'admin' or user.rol == 'quimico' %}
-                            <button type="button" class="btn btn-sm btn-outline-primary whitespace-nowrap text-nowrap"
+                            <button type="button" class="btn btn-sm btn-soft-primary"
                                     data-bs-toggle="modal"
                                     data-bs-target="#modalEditarMedicamento"
-                                    onclick="cargarEdicionMedicamento('{{ m.pk }}', '{{ m.codigo|escapejs }}', '{{ m.nombre_generico|escapejs }}', '{{ m.nombre_comercial|default:''|escapejs }}', '{{ m.concentracion|escapejs }}', '{{ m.forma_farmaceutica|escapejs }}', '{{ m.unidad_medida|escapejs }}', '{{ m.categoria_id }}', '{{ m.stock_minimo }}', '{{ m.stock_maximo }}', {% if m.es_controlado %}true{% else %}false{% endif %})"
+                                    onclick="cargarEdicionMedicamento('{{ m.pk }}', '{{ m.codigo|escapejs }}', '{{ m.nombre_generico|escapejs }}', '{{ m.nombre_comercial|default:''|escapejs }}', '{{ m.concentracion|escapejs }}', '{{ m.forma_farmaceutica|escapejs }}', '{{ m.unidad_medida|escapejs }}', '{{ m.categoria_id }}', '{{ m.stock_minimo }}', '{{ m.stock_maximo }}', '{{ m.tipo_control|escapejs }}')"
                                     title="Editar ficha técnica del medicamento o insumo">
-                                <i class="bi bi-pencil-square me-1"></i>Editar
+                                <i class="bi bi-pencil-square"></i>Editar
                             </button>
                             {% endif %}
-                            <a href="{% url 'farmacia:medicamento_detalle' m.pk %}" class="btn btn-sm btn-outline-dark whitespace-nowrap text-nowrap" title="Ver lotes FEFO y Kardex">
-                                <i class="bi bi-eye me-1"></i>Lotes FEFO
+                            <a href="{% url 'farmacia:medicamento_detalle' m.pk %}" class="btn btn-sm btn-surface" title="Ver lotes FEFO y Kardex">
+                                <i class="bi bi-eye"></i>Lotes
                             </a>
                             {% if m.en_quiebre %}
                                 {% if user.rol == 'tecnico' %}
-                                <a href="{% url 'farmacia:orden_list' %}?medicamento={{ m.pk }}" class="btn btn-sm btn-cesfam whitespace-nowrap text-nowrap" title="Generar sugerencia de pedido para este producto">
-                                    <i class="bi bi-truck me-1"></i>Sugerir Pedido
+                                <a href="{% url 'farmacia:orden_list' %}?medicamento={{ m.pk }}" class="btn btn-sm btn-cesfam" title="Generar sugerencia de pedido para este producto">
+                                    <i class="bi bi-truck"></i>Pedir
                                 </a>
                                 {% elif user.rol == 'quimico' or user.rol == 'admin' %}
-                                <a href="{% url 'farmacia:orden_list' %}?medicamento={{ m.pk }}" class="btn btn-sm btn-cesfam whitespace-nowrap text-nowrap" title="Generar pedido a CENABAST para este producto">
-                                    <i class="bi bi-truck me-1"></i>Pedir CENABAST
+                                <a href="{% url 'farmacia:orden_list' %}?medicamento={{ m.pk }}" class="btn btn-sm btn-cesfam" title="Generar pedido a CENABAST para este producto">
+                                    <i class="bi bi-truck"></i>CENABAST
                                 </a>
                                 {% endif %}
                             {% endif %}
@@ -106,7 +113,7 @@
                     </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="9" class="text-center text-muted py-4">No se encontraron medicamentos.</td></tr>
+                <tr><td colspan="6" class="text-center text-muted py-4">No se encontraron medicamentos.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>
@@ -173,13 +180,13 @@
                             <label class="form-label fw-semibold">Capacidad Máxima <span class="text-danger">*</span></label>
                             <input type="number" name="stock_maximo" class="form-control" value="2000" min="1" required>
                         </div>
-                        <div class="col-md-6 d-flex align-items-end">
-                            <div class="form-check mb-2">
-                                <input type="checkbox" name="es_controlado" class="form-check-input" id="chkCtrl">
-                                <label class="form-check-label fw-bold text-danger" for="chkCtrl">
-                                    Es Medicamento Controlado (D.S. 404/405)
-                                </label>
-                            </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Control Normativo (D.S. 404 / 405)</label>
+                            <select name="tipo_control" class="form-select" id="selTipoControlNuevo">
+                                {% for val, label in tipos_control %}
+                                <option value="{{ val }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
                     </div>
 
@@ -297,13 +304,13 @@
                             <label class="form-label fw-semibold">Capacidad Máxima <span class="text-danger">*</span></label>
                             <input type="number" name="stock_maximo" id="edit_med_stock_maximo" class="form-control" min="1" required>
                         </div>
-                        <div class="col-md-6 d-flex align-items-end">
-                            <div class="form-check mb-2">
-                                <input type="checkbox" name="es_controlado" class="form-check-input" id="edit_med_es_controlado">
-                                <label class="form-check-label fw-bold text-danger" for="edit_med_es_controlado">
-                                    Es Medicamento Controlado (D.S. 404/405)
-                                </label>
-                            </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Control Normativo (D.S. 404 / 405)</label>
+                            <select name="tipo_control" class="form-select" id="edit_med_tipo_control">
+                                {% for val, label in tipos_control %}
+                                <option value="{{ val }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
                     </div>
                 </div>
@@ -319,7 +326,7 @@
 </div>
 
 <script>
-function cargarEdicionMedicamento(id, codigo, nombreGenerico, nombreComercial, concentracion, formaFarmaceutica, unidadMedida, categoriaId, stockMinimo, stockMaximo, esControlado) {
+function cargarEdicionMedicamento(id, codigo, nombreGenerico, nombreComercial, concentracion, formaFarmaceutica, unidadMedida, categoriaId, stockMinimo, stockMaximo, tipoControl) {
     document.getElementById('edit_med_id').value = id;
     document.getElementById('edit_med_codigo').value = codigo;
     document.getElementById('edit_med_nombre_generico').value = nombreGenerico;
@@ -330,7 +337,7 @@ function cargarEdicionMedicamento(id, codigo, nombreGenerico, nombreComercial, c
     document.getElementById('edit_med_categoria').value = categoriaId;
     document.getElementById('edit_med_stock_minimo').value = stockMinimo;
     document.getElementById('edit_med_stock_maximo').value = stockMaximo;
-    document.getElementById('edit_med_es_controlado').checked = Boolean(esControlado);
+    document.getElementById('edit_med_tipo_control').value = tipoControl || 'ninguno';
 }
 
 (function() {

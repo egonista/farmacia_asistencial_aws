@@ -1,18 +1,18 @@
 {% extends 'base.html' %}
 {% block title %}Dispensar Receta {{ receta.numero_receta }}{% endblock %}
 {% block content %}
-<div class="container-fluid py-3 no-print">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-0"><i class="bi bi-hand-index-thumb text-danger me-2"></i>Entrega en Ventanilla — Receta {{ receta.numero_receta }}</h4>
-            <p class="text-muted small mb-0 mt-1">Verificación de paciente, selección automática del lote más próximo a vencer (FEFO) y generación de comprobante gratuito</p>
+<div class="no-print">
+    <div class="page-header">
+        <div class="page-title-group">
+            <h1 class="page-title"><i class="bi bi-hand-index-thumb"></i>Entrega en Ventanilla — Receta {{ receta.numero_receta }}</h1>
+            <p class="page-subtitle">Verificación de paciente, selección automática del lote más próximo a vencer (FEFO) y generación de comprobante gratuito</p>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-dark btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#modalVerDocumentoReceta">
-                <i class="bi bi-file-earmark-medical-fill me-1"></i>Ver Receta Médica
+        <div class="page-actions">
+            <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#modalVerDocumentoReceta">
+                <i class="bi bi-file-earmark-medical-fill"></i>Ver Receta Médica
             </button>
-            <a href="{% url 'dispensacion:receta_detalle' receta.pk %}" class="btn btn-outline-dark btn-sm">
-                <i class="bi bi-pencil-square me-1"></i>Ficha de Receta
+            <a href="{% url 'dispensacion:receta_detalle' receta.pk %}" class="btn btn-surface">
+                <i class="bi bi-pencil-square"></i>Ficha de Receta
             </a>
             <span class="badge bg-success fs-6 px-3 py-2">$0 Copago (Gratuidad APS)</span>
         </div>
@@ -47,14 +47,27 @@
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label fw-bold">Lote Sugerido por Vencimiento (FEFO)</label>
+                        <label class="form-label fw-bold">Lote Sugerido por Vencimiento (FEFO · Vitrina)</label>
+                        {% if info.lotes_fefo %}
                         <select name="lote_{{ info.detalle.id }}" class="form-select">
                             {% for l in info.lotes_fefo %}
-                            <option value="{{ l.pk }}" {% if l.pk == info.lote_sugerido.pk %}selected{% endif %}>
+                            <option value="{{ l.pk }}" {% if info.lote_sugerido and l.pk == info.lote_sugerido.pk %}selected{% endif %}>
                                 {{ l.numero_lote }} ({{ l.ubicacion.nombre }}) - Stock: {{ l.cantidad_actual }} - Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }}{% if forloop.first %} ✓ 1° FEFO{% endif %}
                             </option>
                             {% endfor %}
                         </select>
+                        {% else %}
+                        <div class="alert alert-warning py-2 px-3 small mb-0">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                            Sin stock vigente en <strong>Vitrina</strong>.
+                            {% if info.stock_bodega > 0 %}
+                            Hay <strong>{{ info.stock_bodega }} unid.</strong> en Bodega Central —
+                            <a href="{% url 'farmacia:traspaso' %}?medicamento={{ info.detalle.medicamento.pk }}" class="fw-bold alert-link">Realizar traspaso</a>.
+                            {% else %}
+                            Sin existencias en Bodega ni Vitrina.
+                            {% endif %}
+                        </div>
+                        {% endif %}
                     </div>
                     <div class="col-md-2">
                         <label class="form-label fw-bold">Cantidad a Entregar</label>
@@ -106,15 +119,71 @@
             <textarea name="observaciones" class="form-control" rows="2" placeholder="Opcional: indicaciones adicionales entregadas al paciente o familiar en ventanilla..."></textarea>
         </div>
 
-        <button type="submit" class="btn btn-dispensar btn-lg shadow-sm">
-            <i class="bi bi-check2-circle me-2"></i>Confirmar Entrega y Emitir Comprobante ($0 Copago)
-        </button>
-        <button type="button" class="btn btn-outline-dark ms-2" data-bs-toggle="modal" data-bs-target="#modalVerDocumentoReceta">
-            <i class="bi bi-eye me-1"></i>Ver Receta Médica
-        </button>
-        <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-outline-secondary ms-2">Volver a Ventanilla</a>
+        <!-- Firma del Funcionario (la firma de conformidad del paciente aparece en el comprobante final) -->
+        <div class="card mb-3">
+            <div class="card-header">
+                <i class="bi bi-pen-fill text-danger me-2"></i>Firma de Responsabilidad del Funcionario
+            </div>
+            <div class="card-body">
+                {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Funcionario que Entrega" firmante=user.get_full_name|default:user.username requerido=True altura="130" %}
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top small text-muted">
+                    <div>
+                        <i class="bi bi-person-check text-success me-1"></i>
+                        Receptor en el comprobante final:
+                        <strong class="text-dark" id="previewNombreReceptor">{{ receta.paciente.nombre_completo }}</strong>
+                        <span id="previewTipoReceptor">(Paciente Titular · RUT {{ receta.paciente.rut }})</span>
+                    </div>
+                    <span class="fst-italic">Su firma de conformidad se incluirá al emitir el comprobante oficial.</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="submit" class="btn btn-dispensar btn-lg shadow-sm">
+                <i class="bi bi-check2-circle me-2"></i>Confirmar Entrega y Emitir Comprobante ($0 Copago)
+            </button>
+            <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#modalVerDocumentoReceta">
+                <i class="bi bi-eye me-1"></i>Ver Receta Médica
+            </button>
+            <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-surface">Volver a Ventanilla</a>
+        </div>
     </form>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const chk = document.getElementById('id_retiro_tercero');
+    const previewNombre = document.getElementById('previewNombreReceptor');
+    const previewTipo = document.getElementById('previewTipoReceptor');
+    if (!chk || !previewNombre || !previewTipo) return;
+
+    const titularNombre = "{{ receta.paciente.nombre_completo|escapejs }}";
+    const titularRut = "{{ receta.paciente.rut|escapejs }}";
+    const inpNom = document.querySelector('input[name="nombres_tercero"]');
+    const inpPat = document.querySelector('input[name="ap_paterno_tercero"]');
+    const inpMat = document.querySelector('input[name="ap_materno_tercero"]');
+    const inpRut = document.querySelector('input[name="rut_tercero"]');
+    const inpPar = document.querySelector('input[name="parentesco_tercero"]');
+
+    function actualizarReceptor() {
+        if (chk.checked) {
+            const nom = [inpNom && inpNom.value.trim(), inpPat && inpPat.value.trim(), inpMat && inpMat.value.trim()]
+                .filter(Boolean).join(' ') || 'Tercero Autorizado';
+            const rut = (inpRut && inpRut.value.trim()) ? 'RUT ' + inpRut.value.trim() : 'RUT pendiente';
+            const par = (inpPar && inpPar.value.trim()) ? inpPar.value.trim() : 'Tercero Autorizado';
+            previewNombre.textContent = nom;
+            previewTipo.textContent = '(' + par + ' · ' + rut + ')';
+        } else {
+            previewNombre.textContent = titularNombre;
+            previewTipo.textContent = '(Paciente Titular · RUT ' + titularRut + ')';
+        }
+    }
+
+    chk.addEventListener('change', actualizarReceptor);
+    [inpNom, inpPat, inpMat, inpRut, inpPar].forEach(function(el) {
+        if (el) el.addEventListener('input', actualizarReceptor);
+    });
+});
+</script>
 
 <!-- Modal: Documento Oficial de Receta Médica -->
 <div class="modal fade no-print" id="modalVerDocumentoReceta" tabindex="-1" aria-hidden="true">

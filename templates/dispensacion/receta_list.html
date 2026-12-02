@@ -1,30 +1,29 @@
 {% extends 'base.html' %}
 {% block title %}Recetas Médicas{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-0"><i class="bi bi-file-earmark-medical text-danger me-2"></i>Recetas Médicas</h4>
-            <p class="text-muted small mb-0">Prescripciones médicas registradas en el establecimiento</p>
-        </div>
-        <div class="page-header-actions">
-            {% if user.rol == 'quimico' or user.rol == 'tecnico' %}
-            <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-outline-dark btn-sm">
-                <i class="bi bi-clipboard2-check me-1"></i>Ventanilla
-            </a>
-            {% endif %}
-            <a href="{% url 'dispensacion:historial' %}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-clock-history me-1"></i>Historial
-            </a>
-            <a href="{% url 'dispensacion:receta_crear' %}" class="btn btn-cesfam btn-sm">
-                {% if user.rol == 'admin' %}
-                <i class="bi bi-plus-circle me-1"></i>Nueva Receta
-                {% else %}
-                <i class="bi bi-file-earmark-arrow-up me-1"></i>Digitalizar Receta Papel
-                {% endif %}
-            </a>
-        </div>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-file-earmark-medical"></i>Recetas Médicas</h1>
+        <p class="page-subtitle">Prescripciones médicas registradas en el establecimiento</p>
     </div>
+    <div class="page-actions">
+        {% if user.rol == 'quimico' or user.rol == 'tecnico' %}
+        <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-soft-primary">
+            <i class="bi bi-clipboard2-check"></i>Ventanilla
+        </a>
+        {% endif %}
+        <a href="{% url 'dispensacion:historial' %}" class="btn btn-surface">
+            <i class="bi bi-clock-history"></i>Historial
+        </a>
+        <a href="{% url 'dispensacion:receta_crear' %}" class="btn btn-cesfam">
+            {% if user.rol == 'admin' %}
+            <i class="bi bi-plus-circle"></i>Nueva Receta
+            {% else %}
+            <i class="bi bi-file-earmark-arrow-up"></i>Digitalizar Receta Papel
+            {% endif %}
+        </a>
+    </div>
+</div>
 
     {% if user.rol == 'admin' and escenario_activo %}
     <ul class="nav nav-pills mb-3 gap-2">
@@ -72,50 +71,55 @@
             </form>
             <div id="liveResultsRecetas">
             <div class="table-responsive">
-                <table class="table table-cesfam align-middle">
+                <table class="table table-cesfam align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>N° Receta</th>
-                            <th>Paciente</th>
-                            <th>Médico</th>
+                            <th>Receta / Fecha</th>
+                            <th>Paciente / Médico</th>
                             <th>Tipo</th>
-                            <th>Fecha</th>
-                            <th>Estado</th>
-                            <th>Vigencia / Control</th>
-                            <th></th>
+                            <th>Estado y Vigencia</th>
+                            <th class="text-end">Acción</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for r in recetas %}
                         <tr class="{% if r.esta_vencida %}table-danger{% endif %}">
-                            <td class="whitespace-nowrap text-nowrap"><strong><code>{{ r.numero_receta }}</code></strong></td>
-                            <td>{{ r.paciente.nombre_completo }}</td>
-                            <td>{{ r.medico }}</td>
-                            <td class="whitespace-nowrap text-nowrap">{{ r.get_tipo_display }}</td>
-                            <td class="whitespace-nowrap text-nowrap">{{ r.fecha_emision|date:"d/m/Y" }}</td>
-                            <td>
-                                {% if r.esta_vencida %}
-                                <span class="badge bg-danger">Vencida</span>
-                                {% elif r.es_controlada and not r.autorizada_qf %}
-                                <span class="badge bg-warning text-dark border border-danger">Requiere Autorización Q.F.</span>
-                                {% elif r.es_controlada and r.autorizada_qf %}
-                                <span class="badge bg-success">Autorizada Q.F.</span>
-                                {% else %}
-                                <span class="badge bg-{% if r.estado == 'pendiente' %}warning text-dark{% elif r.estado == 'total' %}success{% elif r.estado == 'anulada' %}danger{% else %}secondary{% endif %}">{{ r.get_estado_display }}</span>
-                                {% endif %}
+                            <td class="whitespace-nowrap text-nowrap">
+                                <div><strong><code>{{ r.numero_receta }}</code></strong></div>
+                                <div class="text-muted small">{{ r.fecha_emision|date:"d/m/Y" }}</div>
                             </td>
                             <td>
-                                {% if r.esta_vigente %}
-                                <span class="badge bg-success">Vigente</span>
-                                {% else %}
-                                <span class="badge bg-danger">No Vigente</span>
-                                {% endif %}
+                                <div class="fw-semibold text-dark">{{ r.paciente.nombre_completo }}</div>
+                                <div class="text-muted small">{{ r.medico }}</div>
                             </td>
-                            <td><a href="{% url 'dispensacion:receta_detalle' r.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i></a></td>
+                            <td class="whitespace-nowrap text-nowrap small">{{ r.get_tipo_display }}</td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    {% if r.esta_vencida %}
+                                    <span class="badge bg-danger">Vencida</span>
+                                    {% elif r.es_controlada and not r.autorizada_qf %}
+                                    <span class="badge bg-warning text-dark border border-danger">Req. Autorización Q.F.</span>
+                                    {% elif r.es_controlada and r.autorizada_qf %}
+                                    <span class="badge bg-success">Autorizada Q.F.</span>
+                                    {% else %}
+                                    <span class="badge bg-{% if r.estado == 'pendiente' %}warning text-dark{% elif r.estado == 'total' %}success{% elif r.estado == 'anulada' %}danger{% else %}secondary{% endif %}">{{ r.get_estado_display }}</span>
+                                    {% endif %}
+                                    {% if r.esta_vigente %}
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">Vigente</span>
+                                    {% else %}
+                                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle">No Vigente</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="text-end whitespace-nowrap text-nowrap">
+                                <a href="{% url 'dispensacion:receta_detalle' r.pk %}" class="btn btn-sm btn-soft-primary" title="Ver receta">
+                                    <i class="bi bi-eye"></i>Ver
+                                </a>
+                            </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-4">
+                            <td colspan="5" class="text-center text-muted py-4">
                                 {% if escenario_sin_recetas and not query and not estado %}
                                 <i class="bi bi-easel2 fs-4 d-block mb-1 text-secondary"></i>
                                 Este escenario aún no tiene recetas asignadas.
@@ -131,5 +135,4 @@
             </div>
         </div>
     </div>
-</div>
 {% endblock %}

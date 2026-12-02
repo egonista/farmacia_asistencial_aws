@@ -3,16 +3,18 @@ Vistas del módulo Reportes del Sistema CESFAM Farmacia.
 Dashboard gerencial, exportación PDF/Excel.
 """
 import io
-import json
 from datetime import date, timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
-from django.db.models import Count, Sum
+from django.utils import timezone
 
 from dispensacion.models import Dispensacion, Receta
 from farmacia.models import Medicamento, Lote, CategoriaMedicamento
+from controlados.models import LibroControlados
+from carros_clinicos.models import ConsumoCarroClinico
+from core.models import AuditoriaInmutable, EscenarioSimulacion
 from core.decorators import rol_requerido
 
 
@@ -48,23 +50,31 @@ def exportar_pdf(request):
 
     # Tabla de medicamentos
     data = [['Código', 'Medicamento', 'Concentración', 'Stock Total', 'Stock Mín.', 'Estado']]
-    for med in Medicamento.objects.filter(activo=True):
-        estado = '⚠️ QUIEBRE' if med.en_quiebre else '✅ OK'
+    quiebre_rows = []
+    for idx, med in enumerate(Medicamento.objects.filter(activo=True), start=1):
+        estado = 'QUIEBRE' if med.en_quiebre else 'OPTIMO'
+        if med.en_quiebre:
+            quiebre_rows.append(idx)
         data.append([
             med.codigo, med.nombre_generico, med.concentracion,
             str(med.stock_total), str(med.stock_minimo), estado
         ])
 
-    table = Table(data)
-    table.setStyle(TableStyle([
+    table_styles = [
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1a5276')),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
         ('FONTSIZE', (0, 0), (-1, 0), 9),
         ('FONTSIZE', (0, 1), (-1, -1), 8),
-        ('ALIGN', (3, 0), (4, -1), 'CENTER'),
+        ('ALIGN', (3, 0), (5, -1), 'CENTER'),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
         ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f8f9fa')]),
-    ]))
+    ]
+    for row_idx in quiebre_rows:
+        table_styles.append(('TEXTCOLOR', (5, row_idx), (5, row_idx), colors.HexColor('#c8102e')))
+        table_styles.append(('FONTNAME', (5, row_idx), (5, row_idx), 'Helvetica-Bold'))
+
+    table = Table(data)
+    table.setStyle(TableStyle(table_styles))
     elements.append(table)
 
     doc.build(elements)
@@ -143,6 +153,156 @@ def exportar_excel(request):
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
     response['Content-Disposition'] = f'attachment; filename="reporte_cesfam_{date.today()}.xlsx"'
+    return response
+
+
+@rol_requerido(
+    'admin',
+    motivo='La descarga de evidencia consolidada del taller está reservada al Administrador (Docente).'
+)
+def exportar_evidencia_taller(request):
+    """Exporta una planilla Excel legible para docentes con la evidencia operativa del taller."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    ROLES_ES = {
+        'admin': 'Administrador',
+        'quimico': 'Químico Farmacéutico',
+        'tecnico': 'Técnico en Farmacia',
+        'clinico': 'Personal Clínico',
+    }
+
+    wb = Workbook()
+    header_fill = PatternFill(start_color='18181B', end_color='18181B', fill_type='solid')
+    accent_fill = PatternFill(start_color='C8102E', end_color='C8102E', fill_type='solid')
+    sub_fill = PatternFill(start_color='F1F5F9', end_color='F1F5F9', fill_type='solid')
+    header_font = Font(color='FFFFFF', bold=True, size=10)
+    bold_font = Font(bold=True, size=10)
+
+    def estilizar_cabecera(ws, headers, row_idx=1, fill=header_fill):
+        for col, h in enumerate(headers, 1):
+            c = ws.cell(row=row_idx, column=col, value=h)
+            c.fill = fill
+            c.font = header_font
+            c.alignment = Alignment(horizontal='center', vertical='center')
+
+    def autoajustar(ws):
+        for col in ws.columns:
+            max_len = max(len(str(cell.value or '')) for cell in col)
+            ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 4, 12), 48)
+
+    ahora = timezone.localtime(timezone.now())
+    escenario = EscenarioSimulacion.objects.filter(activo=True).first()
+    dispensaciones = list(
+        Dispensacion.objects.select_related(
+            'receta', 'receta__paciente', 'usuario_dispensador', 'tercero_autorizado'
+        ).order_by('-fecha')[:300]
+    )
+    controlados = list(
+        LibroControlados.objects.select_related(
+            'medicamento', 'lote', 'paciente', 'receta', 'quimico_responsable'
+        ).order_by('-folio')[:300]
+    )
+    consumos_carro = list(
+        ConsumoCarroClinico.objects.select_related(
+            'carro', 'item__medicamento', 'personal_clinico'
+        ).order_by('-fecha')[:300]
+    )
+    auditoria = [
+        r for r in AuditoriaInmutable.objects.all()[:400]
+        if not r.accion.startswith('POST /') and not r.accion.startswith('GET /')
+    ]
+
+    # Hoja 1: Resumen del Taller
+    ws1 = wb.active
+    ws1.title = 'Resumen del Taller'
+    estilizar_cabecera(ws1, ['Indicador / Dato del Taller', 'Valor'], fill=accent_fill)
+    resumen_filas = [
+        ('Escenario Activo', escenario.nombre if escenario else 'Operación General CESFAM'),
+        ('Fecha y Hora de Descarga', ahora.strftime('%d/%m/%Y %H:%M')),
+        ('Docente / Administrador', request.user.get_full_name() or request.user.username),
+        ('Dispensaciones Registradas', len(dispensaciones)),
+        ('Recetas Registradas en Sistema', Receta.objects.count()),
+        ('Asientos en Libro de Controlados', len(controlados)),
+        ('Consumos en Carros Clínicos', len(consumos_carro)),
+        ('Actividades Clínicas/Operativas Auditadas', len(auditoria)),
+    ]
+    for idx, (k, v) in enumerate(resumen_filas, 2):
+        c1 = ws1.cell(row=idx, column=1, value=k)
+        c1.font = bold_font
+        c1.fill = sub_fill
+        ws1.cell(row=idx, column=2, value=v)
+    autoajustar(ws1)
+
+    # Hoja 2: Actividad del Taller
+    ws2 = wb.create_sheet('Actividad del Taller')
+    estilizar_cabecera(ws2, ['Fecha y Hora', 'Usuario', 'Rol', 'Operación Realizada', 'Registro Afectado'])
+    for idx, r in enumerate(auditoria, 2):
+        ts = timezone.localtime(r.timestamp).strftime('%d/%m/%Y %H:%M')
+        ws2.cell(row=idx, column=1, value=ts)
+        ws2.cell(row=idx, column=2, value=r.usuario_username)
+        ws2.cell(row=idx, column=3, value=ROLES_ES.get(r.rol, r.rol))
+        ws2.cell(row=idx, column=4, value=r.accion)
+        ws2.cell(row=idx, column=5, value=r.entidad_afectada)
+    autoajustar(ws2)
+
+    # Hoja 3: Dispensaciones
+    ws3 = wb.create_sheet('Dispensaciones')
+    estilizar_cabecera(ws3, ['N°', 'Fecha y Hora', 'N° Receta', 'Paciente', 'RUT', 'Dispensado por', 'Retiro Tercero', 'Copago'])
+    for idx, d in enumerate(dispensaciones, 2):
+        ts = timezone.localtime(d.fecha).strftime('%d/%m/%Y %H:%M')
+        tercero = d.tercero_autorizado.nombre_completo if d.retiro_tercero and d.tercero_autorizado else 'Paciente directo'
+        ws3.cell(row=idx, column=1, value=d.id)
+        ws3.cell(row=idx, column=2, value=ts)
+        ws3.cell(row=idx, column=3, value=d.receta.numero_receta)
+        ws3.cell(row=idx, column=4, value=d.receta.paciente.nombre_completo)
+        ws3.cell(row=idx, column=5, value=d.receta.paciente.rut)
+        ws3.cell(row=idx, column=6, value=d.usuario_dispensador.get_full_name() or d.usuario_dispensador.username)
+        ws3.cell(row=idx, column=7, value=tercero)
+        ws3.cell(row=idx, column=8, value=f'${d.copago}')
+    autoajustar(ws3)
+
+    # Hoja 4: Controlados y Carros
+    ws4 = wb.create_sheet('Controlados y Carros')
+    estilizar_cabecera(ws4, ['Folio', 'Fecha', 'Tipo', 'Medicamento', 'Lote', 'Cantidad', 'Saldo Final', 'Paciente / Motivo', 'Q.F. Responsable'])
+    fila = 2
+    for reg in controlados:
+        ts = timezone.localtime(reg.fecha_registro).strftime('%d/%m/%Y %H:%M')
+        destino = reg.paciente.nombre_completo if reg.paciente else (reg.observaciones or 'Recepción en bodega')
+        ws4.cell(row=fila, column=1, value=reg.folio)
+        ws4.cell(row=fila, column=2, value=ts)
+        ws4.cell(row=fila, column=3, value=reg.get_tipo_movimiento_display())
+        ws4.cell(row=fila, column=4, value=f'{reg.medicamento.nombre_generico} {reg.medicamento.concentracion}')
+        ws4.cell(row=fila, column=5, value=reg.lote.numero_lote)
+        ws4.cell(row=fila, column=6, value=reg.cantidad)
+        ws4.cell(row=fila, column=7, value=reg.saldo_posterior)
+        ws4.cell(row=fila, column=8, value=destino)
+        ws4.cell(row=fila, column=9, value=reg.quimico_responsable.get_full_name() or reg.quimico_responsable.username)
+        fila += 1
+
+    fila += 2
+    estilizar_cabecera(ws4, ['Fecha Consumo', 'Carro Clínico', 'Medicamento / Insumo', 'Cant. Usada', 'Motivo Clínico', 'Registrado por'], row_idx=fila, fill=accent_fill)
+    fila += 1
+    for c in consumos_carro:
+        ts = timezone.localtime(c.fecha).strftime('%d/%m/%Y %H:%M')
+        ws4.cell(row=fila, column=1, value=ts)
+        ws4.cell(row=fila, column=2, value=c.carro.nombre)
+        ws4.cell(row=fila, column=3, value=f'{c.item.medicamento.nombre_generico} {c.item.medicamento.concentracion}')
+        ws4.cell(row=fila, column=4, value=c.cantidad_consumida)
+        ws4.cell(row=fila, column=5, value=c.motivo)
+        ws4.cell(row=fila, column=6, value=c.personal_clinico.get_full_name() or c.personal_clinico.username)
+        fila += 1
+    autoajustar(ws4)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    response = HttpResponse(
+        buffer,
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = f'attachment; filename="evidencia_taller_cesfam_{date.today()}.xlsx"'
     return response
 
 

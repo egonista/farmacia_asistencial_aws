@@ -1,17 +1,18 @@
 {% extends 'base.html' %}
 {% block title %}Traspaso de Stock{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-0"><i class="bi bi-arrow-repeat text-danger me-2"></i>Traspaso de Stock (FEFO)</h4>
-            <p class="text-muted small mb-0 mt-1">Traslado operativo de lotes vigentes entre Bodega Central de Farmacia y Vitrina de Dispensación</p>
-        </div>
-        <a href="{% url 'farmacia:lote_list' %}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Volver a Lotes FEFO
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-arrow-repeat"></i>Traspaso de Stock (FEFO)</h1>
+        <p class="page-subtitle">Traslado operativo de lotes vigentes entre Bodega Central de Farmacia y Vitrina de Dispensación</p>
+    </div>
+    <div class="page-actions">
+        <a href="{% url 'farmacia:lote_list' %}" class="btn btn-surface">
+            <i class="bi bi-arrow-left"></i>Volver a Lotes FEFO
         </a>
     </div>
-    <div class="card mt-3">
+</div>
+<div class="card">
         <div class="card-body">
             <form method="post">
                 {% csrf_token %}
@@ -54,7 +55,6 @@
             </form>
         </div>
     </div>
-</div>
 {% endblock %}
 {% block extra_js %}
 <script>

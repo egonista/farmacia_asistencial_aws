@@ -12,6 +12,7 @@ class CarroClinico(models.Model):
     class TipoCarro(models.TextChoices):
         PARO = 'paro', 'Carro de Paro'
         UNIDOSIS = 'unidosis', 'Carro de Unidosis'
+        PROCEDIMIENTOS = 'procedimientos', 'Carro de Procedimientos / Curaciones'
 
     class EstadoCarro(models.TextChoices):
         COMPLETO = 'completo', 'Completo - Operativo'
@@ -107,8 +108,15 @@ class CarroClinico(models.Model):
         return sum(1 for item in self.plantilla_items.all() if item.tiene_alerta_vencimiento)
 
     @property
+    def requiere_precinto(self):
+        """Solo el Carro de Paro (Emergencia Vital) lleva precinto de seguridad numerado."""
+        return self.tipo == self.TipoCarro.PARO
+
+    @property
     def precinto_roto(self):
-        """True si el carro tiene unidades faltantes o está en estado Incompleto - En Reposición."""
+        """True solo si un Carro de Paro tiene unidades faltantes o está en estado Incompleto - En Reposición."""
+        if not self.requiere_precinto:
+            return False
         return self.total_faltantes > 0 or self.estado_efectivo == self.EstadoCarro.INCOMPLETO
 
     @property

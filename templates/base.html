@@ -12,10 +12,10 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <!-- Google Fonts (Inter) -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Google Fonts (Inter + Dancing Script para firmas cursivas) -->
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <!-- CSS Institucional INACAP + CESFAM -->
-    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261124a11y3">
+    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261127hdr1">
     <script>
     (function() {
         try {
@@ -37,38 +37,46 @@
          ENCABEZADO SUPERIOR INSTITUCIONAL CON LOGO INACAP Y 1-CLIC ROL
          ============================================================ -->
     <header class="inacap-topbar no-print">
-        <div class="d-flex align-items-center justify-content-between gap-3">
-            <!-- Marca Institucional y Logo Oficial INACAP -->
-            <div class="d-flex align-items-center gap-3 flex-shrink-0">
-                <a href="{% url 'core:dashboard' %}" class="text-decoration-none d-flex align-items-center">
+        <div class="topbar-inner d-flex align-items-center justify-content-between gap-2 gap-xl-3">
+            <!-- Botón menú móvil + Marca Institucional y Logo Oficial INACAP -->
+            <div class="topbar-brand d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
+                <button type="button"
+                        id="sidebarToggleBtn"
+                        class="sidebar-toggle-btn d-lg-none"
+                        aria-label="Abrir menú de navegación"
+                        aria-controls="inacapSidebar"
+                        aria-expanded="false">
+                    <i class="bi bi-list" aria-hidden="true"></i>
+                </button>
+                <a href="{% url 'core:dashboard' %}" class="text-decoration-none d-flex align-items-center flex-shrink-0">
                     <img src="{% static 'img/inacap_logo.png' %}" alt="Logo INACAP" class="inacap-logo-img">
                 </a>
                 <div class="topbar-divider d-none d-md-block"></div>
-                <div class="d-none d-sm-block">
+                <div class="topbar-title-wrap d-none d-sm-block">
                     <div class="d-flex align-items-center gap-2">
-                        <h1 class="h6 fw-bolder text-dark mb-0 text-nowrap" style="letter-spacing: -0.02em;">
+                        <h1 class="h6 fw-bolder text-dark mb-0 text-nowrap topbar-main-title" style="letter-spacing: -0.02em;">
                             Farmacia Asistencial CESFAM
                         </h1>
-                        <span class="badge-simulacion-aps d-none d-xl-inline-block">Red Atención Primaria</span>
+                        <span class="badge-simulacion-aps d-none d-xxl-inline-block">Red Atención Primaria</span>
                     </div>
-                    <p class="text-muted mb-0 text-nowrap" style="font-size: 0.73rem; font-weight: 500;">
+                    <p class="text-muted mb-0 text-nowrap topbar-subtitle d-none d-xl-block" style="font-size: 0.73rem; font-weight: 500;">
                         Gestión Farmacéutica y Dispensación Gratuita
                     </p>
                 </div>
             </div>
 
             <!-- Selector Rápido de Rol (1-Clic), Escenario Activo y Perfil de Usuario -->
-            <div class="d-flex align-items-center gap-2 ms-auto">
+            <div class="topbar-controls d-flex align-items-center gap-2 ms-auto">
                 {% if escenario_activo %}
                 <button type="button"
-                        class="badge rounded-pill bg-success bg-opacity-10 text-success border border-success-subtle px-2 py-1 fw-semibold d-none d-lg-inline-flex align-items-center gap-1 text-truncate"
-                        style="max-width: 280px; font-size: 0.72rem; cursor: pointer;"
+                        class="topbar-scenario-btn badge rounded-pill bg-success bg-opacity-10 text-success border border-success-subtle px-2 py-1 fw-semibold d-none d-xl-inline-flex align-items-center gap-1 text-truncate"
+                        style="font-size: 0.72rem; cursor: pointer;"
                         data-bs-toggle="modal"
                         data-bs-target="#modalEscenarioActivo"
                         aria-label="Ver detalles e indicaciones del escenario activo: {{ escenario_activo.nombre }}"
-                        title="Clic para ver el escenario activo y las indicaciones del taller">
+                        title="Escenario Activo: {{ escenario_activo.nombre }} — Clic para ver indicaciones del taller">
                     <i class="bi bi-easel2-fill flex-shrink-0" aria-hidden="true"></i>
-                    <span class="text-truncate">Escenario Activo: {{ escenario_activo.nombre }}</span>
+                    <span class="text-truncate">{{ escenario_activo.nombre }}</span>
                     {% if escenario_activo.consignas_personalizadas and escenario_activo.mostrar_consigna_a_estudiantes or user.rol == 'admin' and escenario_activo.consignas_personalizadas %}
                     <i class="bi bi-info-circle flex-shrink-0" aria-hidden="true"></i>
                     {% endif %}
@@ -76,8 +84,8 @@
                 {% endif %}
                 {% if mostrar_cambio_rapido %}
                 <!-- Selector 1-Clic de Simulación -->
-                <div class="role-switcher-box d-none d-md-inline-flex flex-shrink-0">
-                    <span class="px-2 text-dark fw-bold text-nowrap" style="font-size: 0.74rem;">
+                <div class="role-switcher-box d-none d-lg-inline-flex flex-shrink-0">
+                    <span class="px-2 text-dark fw-bold text-nowrap d-none d-xl-inline" style="font-size: 0.74rem;">
                         <i class="bi bi-person-gear text-danger me-1"></i>Rol:
                     </span>
                     <a href="{% url 'core:simular_rol' 'admin' %}"
@@ -178,13 +186,29 @@
         </div>
     </header>
 
+    <!-- Backdrop oscuro para menú lateral en pantallas móviles / tablets -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop no-print" aria-hidden="true"></div>
+
     <!-- ============================================================
          CUERPO PRINCIPAL: SIDEBAR LATERAL OSCURO + CONTENIDO
          ============================================================ -->
     <div class="app-wrapper">
         <!-- Menú Lateral Izquierdo (Estilo INACAP Dark Zinc-950) -->
-        <aside class="inacap-sidebar no-print">
+        <aside id="inacapSidebar" class="inacap-sidebar no-print" aria-label="Menú principal">
             <div class="p-3">
+                <!-- Barra de cierre en móvil / tablet -->
+                <div class="d-flex d-lg-none align-items-center justify-content-between mb-3 pb-2 border-bottom" style="border-color: var(--inacap-zinc-800) !important;">
+                    <span class="text-white fw-bold small d-flex align-items-center gap-2">
+                        <i class="bi bi-hospital-fill text-danger"></i>Menú CESFAM
+                    </span>
+                    <button type="button"
+                            id="sidebarCloseBtn"
+                            class="btn btn-sm btn-outline-light border-secondary px-2 py-1"
+                            aria-label="Cerrar menú de navegación">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
                 <!-- Encabezado del Módulo con Marca INACAP -->
                 <div class="sidebar-module-card">
                     <div class="d-flex align-items-center gap-2 fw-bold text-uppercase" style="color: var(--inacap-red); font-size: 0.74rem; letter-spacing: 0.05em;">
@@ -193,6 +217,47 @@
                     </div>
                     <div class="text-white fw-bolder mt-1" style="font-size: 0.92rem;">Farmacia Central CESFAM</div>
                     <div style="font-size: 0.74rem; color: #D4D4D8;">Docencia & Simulación INACAP</div>
+                </div>
+
+                <!-- Controles rápidos visibles en móvil / tablet dentro del cajón lateral -->
+                <div class="d-lg-none mb-3">
+                    <div class="d-sm-none p-2 rounded-3 mb-2" style="background-color: rgba(39, 39, 42, 0.75); border: 1px solid var(--inacap-zinc-800);">
+                        <div class="text-white fw-bold small text-truncate">{{ user.get_full_name|default:user.username }}</div>
+                        <div class="d-flex align-items-center gap-2 mt-1">
+                            <span class="badge {% if user.rol == 'admin' %}bg-dark border border-secondary{% elif user.rol == 'quimico' %}bg-danger{% elif user.rol == 'clinico' %}bg-warning text-dark{% else %}bg-secondary{% endif %}" style="font-size: 0.66rem;">
+                                {{ user.get_rol_display }}
+                            </span>
+                            <span class="font-monospace" style="font-size: 0.72rem; color: #D4D4D8;">{{ user.rut }}</span>
+                        </div>
+                    </div>
+
+                    {% if escenario_activo %}
+                    <button type="button"
+                            class="btn btn-sm w-100 text-start mb-2 d-flex align-items-center gap-2 px-2 py-2 rounded-3 sidebar-mobile-scenario-btn"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalEscenarioActivo">
+                        <i class="bi bi-easel2-fill text-success flex-shrink-0"></i>
+                        <span class="text-truncate small fw-semibold">Escenario: {{ escenario_activo.nombre }}</span>
+                    </button>
+                    {% endif %}
+
+                    {% if mostrar_cambio_rapido %}
+                    <div class="p-2 rounded-3" style="background-color: rgba(24, 24, 27, 0.95); border: 1px solid var(--inacap-zinc-800);">
+                        <div class="text-uppercase fw-bold mb-2" style="font-size: 0.68rem; color: #A1A1AA; letter-spacing: 0.04em;">
+                            <i class="bi bi-person-gear text-danger me-1"></i>Cambiar Rol (Simulación)
+                        </div>
+                        <div class="d-grid gap-1" style="grid-template-columns: repeat(2, 1fr);">
+                            <a href="{% url 'core:simular_rol' 'admin' %}"
+                               class="role-switcher-btn text-center sidebar-role-btn {% if user.rol == 'admin' %}active-red{% endif %}">Admin</a>
+                            <a href="{% url 'core:simular_rol' 'quimico' %}"
+                               class="role-switcher-btn text-center sidebar-role-btn {% if user.rol == 'quimico' %}active-red{% endif %}">Q.F.</a>
+                            <a href="{% url 'core:simular_rol' 'tecnico' %}"
+                               class="role-switcher-btn text-center sidebar-role-btn {% if user.rol == 'tecnico' %}active-red{% endif %}">Técnico</a>
+                            <a href="{% url 'core:simular_rol' 'clinico' %}"
+                               class="role-switcher-btn text-center sidebar-role-btn {% if user.rol == 'clinico' %}active-red{% endif %}">Clínico</a>
+                        </div>
+                    </div>
+                    {% endif %}
                 </div>
 
                 <!-- Lista de Navegación Lateral -->
@@ -251,7 +316,7 @@
                     <!-- 6. Pacientes y GES -->
                     {% if user.rol == 'admin' or user.rol == 'quimico' or user.rol == 'tecnico' %}
                     <a href="{% url 'core:paciente_list' %}"
-                       class="sidebar-nav-link {% if '/pacientes/' in request.path or '/ges/' in request.path %}active{% endif %}">
+                       class="sidebar-nav-link {% if '/pacientes/' in request.path or '/ges/' in request.path or '/medicos/' in request.path %}active{% endif %}">
                         <span class="d-flex align-items-center gap-3">
                             <i class="bi bi-people-fill fs-6"></i>
                             <span class="nav-title">Pacientes y GES</span>
@@ -281,13 +346,22 @@
                     </a>
                     {% endif %}
 
-                    <!-- 9. Reportes y Auditoría -->
+                    <!-- 9. Reportes y Estadísticas -->
                     {% if user.rol == 'admin' or user.rol == 'quimico' %}
-                    <a href="{% url 'core:auditoria_list' %}"
-                       class="sidebar-nav-link {% if '/auditoria/' in request.path or '/reportes/' in request.path %}active{% endif %}">
+                    <a href="{% url 'reportes:index' %}"
+                       class="sidebar-nav-link {% if '/reportes/' in request.path %}active{% endif %}">
                         <span class="d-flex align-items-center gap-3">
-                            <i class="bi bi-file-earmark-spreadsheet-fill fs-6"></i>
-                            <span class="nav-title">Reportes y Auditoría</span>
+                            <i class="bi bi-file-earmark-bar-graph-fill fs-6"></i>
+                            <span class="nav-title">Reportes</span>
+                        </span>
+                    </a>
+
+                    <!-- 10. Auditoría y Bitácora -->
+                    <a href="{% url 'core:auditoria_list' %}"
+                       class="sidebar-nav-link {% if '/auditoria/' in request.path %}active{% endif %}">
+                        <span class="d-flex align-items-center gap-3">
+                            <i class="bi bi-shield-check fs-6"></i>
+                            <span class="nav-title">Auditoría</span>
                         </span>
                     </a>
                     {% endif %}
@@ -358,7 +432,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <!-- JS personalizado -->
-    <script src="{% static 'js/cesfam.js' %}"></script>
+    <script src="{% static 'js/cesfam.js' %}?v=20261127firma1"></script>
     {% if user.is_authenticated %}
     <!-- Notificaciones en tiempo real de cambio de escenario docente -->
     <div id="simulacionLiveContainer"
@@ -707,6 +781,61 @@
 
         const prefs = leerPreferencias();
         aplicarEstado(prefs.font, prefs.contrast);
+    })();
+    </script>
+    <script>
+    /* Control de Sidebar Responsivo (cajón deslizable en móvil y tablet) */
+    (function() {
+        const sidebar = document.getElementById('inacapSidebar');
+        const toggleBtn = document.getElementById('sidebarToggleBtn');
+        const closeBtn = document.getElementById('sidebarCloseBtn');
+        const backdrop = document.getElementById('sidebarBackdrop');
+        if (!sidebar || !toggleBtn || !backdrop) return;
+
+        function abrirSidebar() {
+            sidebar.classList.add('sidebar-open');
+            backdrop.classList.add('show');
+            document.body.classList.add('sidebar-drawer-open');
+            toggleBtn.setAttribute('aria-expanded', 'true');
+        }
+
+        function cerrarSidebar(devolverFoco) {
+            if (!sidebar.classList.contains('sidebar-open')) return;
+            sidebar.classList.remove('sidebar-open');
+            backdrop.classList.remove('show');
+            document.body.classList.remove('sidebar-drawer-open');
+            toggleBtn.setAttribute('aria-expanded', 'false');
+            if (devolverFoco) toggleBtn.focus();
+        }
+
+        toggleBtn.addEventListener('click', function() {
+            if (sidebar.classList.contains('sidebar-open')) cerrarSidebar(false);
+            else abrirSidebar();
+        });
+
+        if (closeBtn) {
+            closeBtn.addEventListener('click', function() { cerrarSidebar(true); });
+        }
+
+        backdrop.addEventListener('click', function() { cerrarSidebar(false); });
+
+        sidebar.querySelectorAll('.sidebar-nav-link, .sidebar-mobile-scenario-btn').forEach(function(link) {
+            link.addEventListener('click', function() {
+                if (window.innerWidth < 992) cerrarSidebar(false);
+            });
+        });
+
+        document.addEventListener('keydown', function(ev) {
+            if (ev.key === 'Escape' && sidebar.classList.contains('sidebar-open')) {
+                cerrarSidebar(true);
+            }
+        });
+
+        window.addEventListener('resize', function() {
+            if (window.innerWidth >= 992 && sidebar.classList.contains('sidebar-open')) {
+                cerrarSidebar(false);
+            }
+        });
     })();
     </script>
 

@@ -1,16 +1,17 @@
 {% extends 'base.html' %}
 {% block title %}Nuevo Lote{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-0"><i class="bi bi-box-seam text-danger me-2"></i>Registrar Nuevo Lote</h4>
-            <p class="text-muted small mb-0 mt-1">Ingreso de existencias con control de fechas de elaboración, vencimiento y respaldo de guía o remesa</p>
-        </div>
-        <a href="{% url 'farmacia:lote_list' %}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Volver a Lotes FEFO
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-box-seam"></i>Registrar Nuevo Lote</h1>
+        <p class="page-subtitle">Ingreso de existencias con control de fechas de elaboración, vencimiento y respaldo de guía o remesa</p>
+    </div>
+    <div class="page-actions">
+        <a href="{% url 'farmacia:lote_list' %}" class="btn btn-surface">
+            <i class="bi bi-arrow-left"></i>Volver a Lotes FEFO
         </a>
     </div>
+</div>
 
     {% if user.rol == 'tecnico' %}
     <div class="alert alert-info py-2 small mb-3">
@@ -82,7 +83,6 @@
             </form>
         </div>
     </div>
-</div>
 {% endblock %}
 {% block extra_js %}
 <script>

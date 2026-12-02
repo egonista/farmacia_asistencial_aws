@@ -69,6 +69,11 @@ class LibroControlados(models.Model):
         verbose_name='Verificación 2FA realizada',
         help_text='Indica si se verificó el segundo factor (TOTP/PIN)'
     )
+    firma_qf = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Firma manuscrita Q.F.'
+    )
     observaciones = models.TextField(blank=True, verbose_name='Observaciones')
     fecha_registro = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de registro')
 

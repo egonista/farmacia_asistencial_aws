@@ -1,12 +1,11 @@
 """
 Vistas API REST del Sistema CESFAM Farmacia (CRUD completo + JWT).
 """
-from rest_framework import viewsets, serializers, status
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated, BasePermission, AllowAny
-from rest_framework.response import Response
+from rest_framework import viewsets, serializers
+from rest_framework.permissions import IsAuthenticated, BasePermission, SAFE_METHODS
 
 from core.models import Paciente
+from core.utils import validar_rut, formatear_rut
 from farmacia.models import Medicamento, Lote, CategoriaMedicamento
 from dispensacion.models import Receta, Dispensacion
 
@@ -26,6 +25,21 @@ class EsPersonalFarmaciaOAdmin(BasePermission):
         )
 
 
+class LecturaAutenticadaEscrituraAdminOQF(BasePermission):
+    """
+    Permite consulta (GET/HEAD/OPTIONS) a cualquier usuario autenticado, pero restringe
+    creación, modificación y eliminación del arsenal/categorías a Administrador y Q.F.
+    """
+    message = 'Solo el Administrador o el Químico Farmacéutico pueden modificar el catálogo farmacológico.'
+
+    def has_permission(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return False
+        if request.method in SAFE_METHODS:
+            return True
+        return request.user.rol in ('admin', 'quimico')
+
+
 class CategoriaMedicamentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = CategoriaMedicamento
@@ -40,6 +54,23 @@ class MedicamentoSerializer(serializers.ModelSerializer):
     class Meta:
         model = Medicamento
         fields = '__all__'
+
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy'):
+            data = data.copy()
+        else:
+            data = dict(data)
+        if 'codigo' in data and isinstance(data['codigo'], str):
+            data['codigo'] = data['codigo'].strip().upper()
+        return super().to_internal_value(data)
+
+    def validate_codigo(self, value):
+        qs = Medicamento.objects.filter(codigo__iexact=value)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(f'Ya existe un medicamento registrado con el código "{value}".')
+        return value
 
     def validate(self, attrs):
         stock_min = attrs.get('stock_minimo', getattr(self.instance, 'stock_minimo', 0))
@@ -59,6 +90,15 @@ class LoteSerializer(serializers.ModelSerializer):
         model = Lote
         fields = '__all__'
 
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy'):
+            data = data.copy()
+        else:
+            data = dict(data)
+        if 'numero_lote' in data and isinstance(data['numero_lote'], str):
+            data['numero_lote'] = data['numero_lote'].strip().upper()
+        return super().to_internal_value(data)
+
     def validate_cantidad_actual(self, value):
         if value < 0:
             raise serializers.ValidationError('La cantidad actual no puede ser negativa.')
@@ -72,6 +112,27 @@ class PacienteSerializer(serializers.ModelSerializer):
         model = Paciente
         fields = '__all__'
 
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy'):
+            data = data.copy()
+        else:
+            data = dict(data)
+        if 'rut' in data and isinstance(data['rut'], str) and validar_rut(data['rut']):
+            data['rut'] = formatear_rut(data['rut'])
+        if 'tercero_autorizado_rut' in data and isinstance(data['tercero_autorizado_rut'], str) and validar_rut(data['tercero_autorizado_rut']):
+            data['tercero_autorizado_rut'] = formatear_rut(data['tercero_autorizado_rut'])
+        return super().to_internal_value(data)
+
+    def validate_rut(self, value):
+        if not validar_rut(value):
+            raise serializers.ValidationError('RUT chileno inválido (verifique dígito verificador Módulo 11).')
+        return formatear_rut(value)
+
+    def validate_tercero_autorizado_rut(self, value):
+        if value and not validar_rut(value):
+            raise serializers.ValidationError('RUT del tercero autorizado inválido (Módulo 11).')
+        return formatear_rut(value) if value else ''
+
 
 class RecetaSerializer(serializers.ModelSerializer):
     esta_vigente = serializers.ReadOnlyField()
@@ -79,6 +140,7 @@ class RecetaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Receta
         fields = '__all__'
+        read_only_fields = ('autorizada_qf', 'qf_autorizador', 'fecha_autorizacion_qf', 'firma_qf')
 
     def validate(self, attrs):
         emision = attrs.get('fecha_emision', getattr(self.instance, 'fecha_emision', None))
@@ -95,24 +157,22 @@ class DispensacionSerializer(serializers.ModelSerializer):
         model = Dispensacion
         fields = '__all__'
 
-
-@api_view(['GET'])
-@permission_classes([AllowAny])
-def health_check(request):
-    """Endpoint público de salud para monitoreo y pruebas de API Gateway."""
-    return Response({'status': 'ok', 'service': 'cesfam-farmacia-api'}, status=status.HTTP_200_OK)
+    def validate_copago(self, value):
+        if value != 0:
+            raise serializers.ValidationError('La dispensación en CESFAM (APS) es 100% gratuita ($0 copago).')
+        return value
 
 
 class CategoriaMedicamentoViewSet(viewsets.ModelViewSet):
     queryset = CategoriaMedicamento.objects.all()
     serializer_class = CategoriaMedicamentoSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, LecturaAutenticadaEscrituraAdminOQF]
 
 
 class MedicamentoViewSet(viewsets.ModelViewSet):
     queryset = Medicamento.objects.filter(activo=True).select_related('categoria')
     serializer_class = MedicamentoSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, LecturaAutenticadaEscrituraAdminOQF]
     filterset_fields = ['categoria', 'es_controlado', 'activo']
     search_fields = ['codigo', 'nombre_generico', 'nombre_comercial']
 

@@ -1,16 +1,17 @@
 {% extends 'base.html' %}
 {% block title %}Verificación GES - {{ paciente.nombre_completo }}{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h4 class="mb-1"><i class="bi bi-shield-check text-primary me-2"></i>Verificación de Cobertura GES/AUGE</h4>
-            <p class="text-muted small mb-0">Comprobación automática previa al despacho de canastas farmacológicas</p>
-        </div>
-        <a href="{% url 'core:paciente_detalle' paciente.pk %}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-person me-1"></i>Ficha del Paciente
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-shield-check"></i>Verificación de Cobertura GES/AUGE</h1>
+        <p class="page-subtitle">Comprobación automática previa al despacho de canastas farmacológicas</p>
+    </div>
+    <div class="page-actions">
+        <a href="{% url 'core:paciente_detalle' paciente.pk %}" class="btn btn-surface">
+            <i class="bi bi-person"></i>Ficha del Paciente
         </a>
     </div>
+</div>
 
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body">
@@ -80,5 +81,4 @@
             </div>
         </div>
     </div>
-</div>
 {% endblock %}

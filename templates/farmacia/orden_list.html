@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
 {% block title %}Abastecimiento & Pedidos CENABAST{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <h4 class="fw-bolder mb-0"><i class="bi bi-truck text-danger me-2"></i>Órdenes de Abastecimiento &amp; Remesas CENABAST</h4>
-        <p class="text-muted small mb-0 mt-1">
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-truck"></i>Órdenes de Abastecimiento &amp; Remesas CENABAST</h1>
+        <p class="page-subtitle">
             {% if user.rol == 'tecnico' %}
             Solicitudes de reposición, propuestas automáticas por quiebre y recepción en Bodega Central
             {% else %}
@@ -12,12 +12,12 @@
             {% endif %}
         </p>
     </div>
-    <div class="page-header-actions">
-        <a href="{% url 'farmacia:generar_orden_automatica' %}" class="btn btn-outline-dark fw-semibold btn-sm">
-            <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Propuesta Automática
+    <div class="page-actions">
+        <a href="{% url 'farmacia:generar_orden_automatica' %}" class="btn btn-soft-primary">
+            <i class="bi bi-lightning-charge-fill"></i>Propuesta Automática
         </a>
-        <button type="button" class="btn btn-cesfam btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevaOrdenManual">
-            <i class="bi bi-plus-circle me-1"></i>{% if user.rol == 'tecnico' %}+ Nueva Solicitud{% else %}+ Nueva Orden{% endif %}
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalNuevaOrdenManual">
+            <i class="bi bi-plus-circle"></i>{% if user.rol == 'tecnico' %}Nueva Solicitud{% else %}Nueva Orden{% endif %}
         </button>
     </div>
 </div>
@@ -76,13 +76,10 @@
             <table class="table table-cesfam mb-0 align-middle">
                 <thead>
                     <tr>
-                        <th class="whitespace-nowrap text-nowrap">N° Orden / Folio</th>
-                        <th>Fecha Emisión</th>
-                        <th>Modalidad</th>
-                        <th>Confección</th>
-                        <th>Detalle de Medicamentos (Unidades)</th>
-                        <th>Total Unid.</th>
-                        <th class="whitespace-nowrap text-nowrap">Guía Despacho</th>
+                        <th>Orden / Fecha</th>
+                        <th>Modalidad / Origen</th>
+                        <th>Detalle de Medicamentos</th>
+                        <th>Total</th>
                         <th>Estado</th>
                         <th class="text-end">Acciones</th>
                     </tr>
@@ -90,20 +87,27 @@
                 <tbody>
                     {% for o in ordenes %}
                     <tr>
-                        <td class="whitespace-nowrap text-nowrap"><code class="fw-bold whitespace-nowrap text-nowrap">{{ o.numero_orden }}</code></td>
-                        <td class="small whitespace-nowrap text-nowrap">{{ o.fecha_emision|date:"d/m/Y H:i" }}</td>
-                        <td><span class="small fw-semibold">{{ o.get_tipo_display }}</span></td>
-                        <td>
-                            {% if o.generada_automaticamente %}
-                            <span class="badge bg-warning text-dark"><i class="bi bi-lightning-fill me-1"></i>Sugerencia Editable</span>
-                            {% else %}
-                            <span class="badge bg-dark"><i class="bi bi-person-fill me-1"></i>Manual ({{ o.solicitante.username }})</span>
+                        <td class="whitespace-nowrap text-nowrap">
+                            <div><code class="fw-bold">{{ o.numero_orden }}</code></div>
+                            <div class="text-muted" style="font-size: 0.74rem;">{{ o.fecha_emision|date:"d/m/Y H:i" }}</div>
+                            {% if o.guia_despacho %}
+                            <div style="font-size: 0.72rem;">Guía: <code class="text-success fw-bold">{{ o.guia_despacho }}</code></div>
                             {% endif %}
+                        </td>
+                        <td>
+                            <div class="small fw-semibold lh-sm">{{ o.get_tipo_display }}</div>
+                            <div class="mt-1">
+                                {% if o.generada_automaticamente %}
+                                <span class="badge bg-warning text-dark" style="font-size: 0.68rem;"><i class="bi bi-lightning-fill me-1"></i>Sugerencia</span>
+                                {% else %}
+                                <span class="badge bg-dark" style="font-size: 0.68rem;"><i class="bi bi-person-fill me-1"></i>Manual ({{ o.solicitante.username }})</span>
+                                {% endif %}
+                            </div>
                         </td>
                         <td class="small">
                             {% for d in o.detalles.all %}
                             <div>
-                                <code class="whitespace-nowrap text-nowrap">{{ d.medicamento.codigo }}</code>
+                                <code>{{ d.medicamento.codigo }}</code>
                                 <strong>{{ d.medicamento.nombre_generico }}</strong> {{ d.medicamento.concentracion }}
                                 <span class="badge bg-light text-dark border ms-1">{{ d.cantidad_solicitada }} unid.</span>
                             </div>
@@ -111,38 +115,37 @@
                             <span class="text-danger small fst-italic">Sin ítems (En edición)</span>
                             {% endfor %}
                         </td>
-                        <td class="fw-bolder">{{ o.total_unidades_solicitadas }}</td>
-                        <td class="whitespace-nowrap text-nowrap">
-                            {% if o.guia_despacho %}
-                            <code class="text-success fw-bold whitespace-nowrap text-nowrap">{{ o.guia_despacho }}</code>
-                            {% else %}
-                            <span class="text-muted small">—</span>
-                            {% endif %}
-                        </td>
+                        <td class="fw-bolder text-nowrap">{{ o.total_unidades_solicitadas }}</td>
                         <td class="whitespace-nowrap text-nowrap">
                             {% if o.estado == 'pendiente' %}
                             <span class="badge bg-warning text-dark"><i class="bi bi-pencil-square me-1"></i>Pendiente Q.F.</span>
                             {% elif o.estado == 'enviada' %}
                             <span class="badge bg-info text-dark"><i class="bi bi-shield-check me-1"></i>Aprobada Q.F.</span>
                             {% elif o.estado == 'recepcionada' %}
-                            <span class="badge bg-success"><i class="bi bi-check2-all me-1"></i>Recepcionada en Bodega</span>
+                            <span class="badge bg-success"><i class="bi bi-check2-all me-1"></i>Recepcionada</span>
                             {% else %}
                             <span class="badge bg-danger">Anulada</span>
                             {% endif %}
                         </td>
                         <td class="text-end whitespace-nowrap text-nowrap">
-                            <a href="{% url 'farmacia:orden_detalle' o.pk %}" class="btn btn-sm {% if o.estado == 'pendiente' %}btn-cesfam{% else %}btn-outline-dark{% endif %} whitespace-nowrap text-nowrap">
-                                {% if o.estado == 'pendiente' %}
-                                <i class="bi bi-pencil-square me-1"></i>Revisar / Editar
-                                {% else %}
-                                <i class="bi bi-eye-fill me-1"></i>Ver / Gestionar
-                                {% endif %}
+                            {% if o.estado == 'pendiente' %}
+                            <a href="{% url 'farmacia:orden_detalle' o.pk %}" class="btn btn-sm btn-cesfam">
+                                <i class="bi bi-pencil-square"></i>Revisar
                             </a>
+                            {% elif o.estado == 'enviada' %}
+                            <a href="{% url 'farmacia:orden_detalle' o.pk %}" class="btn btn-sm btn-dispensar" title="Registrar llegada de remesa e ingreso a Bodega">
+                                <i class="bi bi-box-arrow-in-down"></i>Recepcionar
+                            </a>
+                            {% else %}
+                            <a href="{% url 'farmacia:orden_detalle' o.pk %}" class="btn btn-sm btn-surface">
+                                <i class="bi bi-eye-fill"></i>Ver
+                            </a>
+                            {% endif %}
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="9" class="text-center py-4 text-muted">
+                        <td colspan="6" class="text-center py-4 text-muted">
                             No hay órdenes registradas en esta categoría.
                         </td>
                     </tr>
@@ -294,11 +297,13 @@
                                     <label class="form-label small fw-bold text-primary">Cantidad a Pedir en Orden *</label>
                                     <input type="number" name="nuevo_cantidad_solicitada" class="form-control form-control-sm border-primary fw-bold" placeholder="Ej: 500" min="1">
                                 </div>
-                                <div class="col-md-3 d-flex align-items-end">
-                                    <div class="form-check mb-1">
-                                        <input type="checkbox" name="nuevo_es_controlado" class="form-check-input" id="chkNuevoCtrl">
-                                        <label class="form-check-label small fw-bold text-danger" for="chkNuevoCtrl">Medicamento Controlado</label>
-                                    </div>
+                                <div class="col-md-3">
+                                    <label class="form-label small fw-bold">Control Normativo (D.S. 404/405)</label>
+                                    <select name="nuevo_tipo_control" class="form-select form-select-sm">
+                                        {% for val, label in tipos_control %}
+                                        <option value="{{ val }}">{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
                                 </div>
                             </div>
                         </div>

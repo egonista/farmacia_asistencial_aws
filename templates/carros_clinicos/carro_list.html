@@ -1,29 +1,28 @@
 {% extends 'base.html' %}
 {% block title %}Carros Clínicos{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-        <div>
-            <h4 class="mb-1 fw-bolder"><i class="bi bi-heart-pulse-fill text-danger me-2"></i>Carros Clínicos Asistenciales</h4>
-            <p class="text-muted small mb-0">Control de dotación de emergencia (Carro de Paro) y administración de sala (Carro Unidosis)</p>
-        </div>
-        {% if user.rol == 'admin' or user.rol == 'quimico' %}
-        <div class="page-header-actions">
-            <button type="button" class="btn btn-cesfam btn-sm" data-bs-toggle="modal" data-bs-target="#modalNuevoCarro">
-                <i class="bi bi-plus-circle me-1"></i>+ Nuevo Carro
-            </button>
-        </div>
-        {% endif %}
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-heart-pulse-fill"></i>Carros Clínicos Asistenciales</h1>
+        <p class="page-subtitle">Control de dotación de emergencia (Carro de Paro) y administración de sala (Carro Unidosis)</p>
     </div>
+    {% if user.rol == 'admin' or user.rol == 'quimico' %}
+    <div class="page-actions">
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalNuevoCarro">
+            <i class="bi bi-plus-circle"></i>Nuevo Carro
+        </button>
+    </div>
+    {% endif %}
+</div>
 
-    <div class="row g-4">
+<div class="row g-4">
         {% for carro in carros %}
         <div class="col-md-6 col-xl-4">
             <div class="card h-100 shadow-sm border-0 border-top border-4 {% if carro.estado_efectivo == 'sin_dotacion' %}border-secondary{% elif carro.precinto_roto %}border-danger{% elif carro.estado_efectivo == 'completo' %}border-success{% else %}border-warning{% endif %}">
                 <div class="card-body d-flex flex-column">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <div>
-                            <span class="badge {% if carro.tipo == 'paro' %}bg-danger{% else %}bg-primary{% endif %} mb-1">
+                            <span class="badge {% if carro.tipo == 'paro' %}bg-danger{% elif carro.tipo == 'procedimientos' %}bg-info text-dark{% else %}bg-primary{% endif %} mb-1">
                                 {{ carro.get_tipo_display }}
                             </span>
                             <h5 class="fw-bold mb-0">{{ carro.nombre }}</h5>
@@ -34,7 +33,11 @@
                         </span>
                         {% elif carro.estado_efectivo == 'completo' %}
                         <span class="badge bg-success text-nowrap">
+                            {% if carro.requiere_precinto %}
                             <i class="bi bi-shield-lock-fill me-1"></i>Sellado · Completo - Operativo
+                            {% else %}
+                            <i class="bi bi-check-circle-fill me-1"></i>Completo - Operativo
+                            {% endif %}
                         </span>
                         {% else %}
                         <span class="badge {% if carro.estado_efectivo == 'incompleto' %}bg-danger{% elif carro.estado_efectivo == 'sin_dotacion' %}bg-secondary{% else %}bg-warning text-dark{% endif %} text-nowrap">
@@ -55,6 +58,7 @@
                         <i class="bi bi-geo-alt-fill text-danger me-1"></i><strong>Ubicación:</strong> {{ carro.ubicacion_fisica }}
                     </p>
 
+                    {% if carro.requiere_precinto %}
                     <div class="rounded p-2 mb-3 {% if carro.precinto_roto %}bg-danger bg-opacity-10 border border-danger-subtle{% else %}bg-light{% endif %}">
                         <div class="d-flex flex-wrap justify-content-between align-items-center small mb-1 gap-1">
                             <span>Precinto de Seguridad:</span>
@@ -83,10 +87,18 @@
                             <span class="text-muted">{{ carro.fecha_ultimo_precinto|date:"d/m/Y H:i"|default:"—" }}</span>
                         </div>
                     </div>
+                    {% else %}
+                    <div class="rounded p-2 mb-3 bg-light">
+                        <div class="d-flex justify-content-between align-items-center small">
+                            <span class="text-muted">Control de apertura:</span>
+                            <span class="fw-semibold text-dark"><i class="bi bi-door-open text-primary me-1"></i>Uso diario (sin precinto)</span>
+                        </div>
+                    </div>
+                    {% endif %}
 
                     <div class="mb-3 flex-grow-1">
                         <div class="d-flex justify-content-between small mb-1">
-                            <span>Ítems de Plantilla Canónica:</span>
+                            <span>Ítems de Dotación Estándar:</span>
                             <span>{{ carro.plantilla_items.count }} ítems</span>
                         </div>
                         {% if carro.total_faltantes > 0 %}
@@ -98,8 +110,8 @@
                     </div>
 
                     <div class="d-grid mt-auto">
-                        <a href="{% url 'carros_clinicos:carro_detalle' carro.pk %}" class="btn {% if carro.total_faltantes > 0 %}btn-danger{% else %}btn-outline-primary{% endif %}">
-                            <i class="bi bi-eye-fill me-1"></i>Ver Dotación y Reposición
+                        <a href="{% url 'carros_clinicos:carro_detalle' carro.pk %}" class="btn btn-carro-action {% if carro.total_faltantes > 0 %}btn-cesfam{% else %}btn-soft-primary{% endif %}">
+                            <i class="bi bi-eye-fill"></i>Ver Dotación y Reposición
                         </a>
                     </div>
                 </div>
@@ -112,7 +124,6 @@
         </div>
         {% endfor %}
     </div>
-</div>
 
 {% if user.rol == 'admin' or user.rol == 'quimico' %}
 <div class="modal fade" id="modalNuevoCarro" tabindex="-1" aria-hidden="true">
@@ -130,28 +141,56 @@
                         <input type="text" name="nombre" class="form-control" placeholder="Ej: Carro de Paro N° 2 - Urgencia Pediátrica" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Tipo de Carro</label>
-                        <select name="tipo" class="form-select">
+                        <label class="form-label fw-bold" for="selectTipoNuevoCarro">Tipo de Carro</label>
+                        <select name="tipo" id="selectTipoNuevoCarro" class="form-select">
                             <option value="paro">Carro de Paro (Emergencia Vital)</option>
                             <option value="unidosis">Carro de Unidosis / Tratamiento</option>
+                            <option value="procedimientos">Carro de Procedimientos / Curaciones</option>
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold">Ubicación Física / Servicio</label>
                         <input type="text" name="ubicacion_fisica" class="form-control" placeholder="Ej: Box de Reanimación N° 2" required>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Precinto de Seguridad Inicial</label>
-                        <input type="text" name="numero_precinto" class="form-control" placeholder="Ej: PREC-2026-0095" required>
+                    <div class="mb-3" id="wrapPrecintoNuevoCarro">
+                        <label class="form-label fw-bold" for="inputPrecintoNuevoCarro">
+                            Precinto de Seguridad Inicial <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" name="numero_precinto" id="inputPrecintoNuevoCarro" class="form-control" placeholder="Ej: PREC-2026-0095" required>
+                        <div class="form-text small">
+                            Obligatorio por normativa en Carro de Paro (emergencia vital).
+                        </div>
+                    </div>
+                    <div class="alert alert-light border small py-2 mb-0 d-none" id="avisoSinPrecintoCarro">
+                        <i class="bi bi-info-circle text-primary me-1"></i>
+                        Este tipo de carro es de uso diario continuo en box y <strong>no requiere precinto de seguridad</strong>.
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-cesfam"><i class="bi bi-check-lg me-1"></i>Crear Carro</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+<script>
+(function() {
+    const sel = document.getElementById('selectTipoNuevoCarro');
+    const wrap = document.getElementById('wrapPrecintoNuevoCarro');
+    const aviso = document.getElementById('avisoSinPrecintoCarro');
+    const inp = document.getElementById('inputPrecintoNuevoCarro');
+    if (!sel || !inp || !wrap) return;
+    function actualizarPrecinto() {
+        const esParo = sel.value === 'paro';
+        wrap.classList.toggle('d-none', !esParo);
+        if (aviso) aviso.classList.toggle('d-none', esParo);
+        inp.required = esParo;
+        if (!esParo) inp.value = '';
+    }
+    sel.addEventListener('change', actualizarPrecinto);
+    actualizarPrecinto();
+})();
+</script>
 {% endif %}
 {% endblock %}

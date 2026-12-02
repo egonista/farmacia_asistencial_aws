@@ -4,7 +4,6 @@ Control estricto del ciclo de Carro de Paro y Carro Unidosis:
 OPERATIVO -> Rotura de precinto por consumo -> INCOMPLETO_EN_REPOSICION -> Reposición con nuevo precinto -> OPERATIVO.
 """
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
@@ -30,9 +29,12 @@ def carro_list(request):
             nombre = request.POST.get('nombre', '').strip()
             tipo = request.POST.get('tipo', CarroClinico.TipoCarro.PARO)
             ubicacion = request.POST.get('ubicacion_fisica', '').strip()
-            precinto = request.POST.get('numero_precinto', '').strip()
+            es_paro = tipo == CarroClinico.TipoCarro.PARO
+            precinto = request.POST.get('numero_precinto', '').strip() if es_paro else ''
             if not nombre or not ubicacion:
                 raise ValueError('Debe indicar el nombre y la ubicación física del carro clínico.')
+            if es_paro and not precinto:
+                raise ValueError('El Carro de Paro requiere un número de precinto de seguridad inicial.')
 
             carro = CarroClinico.objects.create(
                 nombre=nombre,
@@ -40,14 +42,17 @@ def carro_list(request):
                 ubicacion_fisica=ubicacion,
                 estado=CarroClinico.EstadoCarro.SIN_DOTACION,
                 numero_precinto=precinto,
-                fecha_ultimo_precinto=timezone.now() if precinto else None,
+                fecha_ultimo_precinto=timezone.now() if es_paro and precinto else None,
                 responsable_actual=request.user,
             )
+            datos_aud = {'tipo': carro.tipo, 'ubicacion': carro.ubicacion_fisica}
+            if es_paro:
+                datos_aud['precinto'] = precinto
             registrar_auditoria(
                 request.user,
                 'Alta de Carro Clínico',
                 f'Carro: {carro.nombre}',
-                valores_nuevos={'tipo': carro.tipo, 'ubicacion': carro.ubicacion_fisica, 'precinto': precinto}
+                valores_nuevos=datos_aud
             )
             messages.success(request, f'Carro "{carro.nombre}" creado correctamente.')
             return redirect('carros_clinicos:carro_detalle', pk=carro.pk)
@@ -419,11 +424,14 @@ def registrar_consumo(request, pk):
                 carro.estado = CarroClinico.EstadoCarro.INCOMPLETO
                 carro.save()
 
+                valores_ant_consumo = {'estado': estado_anterior}
+                if carro.requiere_precinto:
+                    valores_ant_consumo['precinto'] = carro.numero_precinto
                 registrar_auditoria(
                     request.user,
-                    'Consumo de urgencia y apertura de precinto en carro clínico',
+                    'Consumo de urgencia y apertura de precinto en Carro de Paro' if carro.requiere_precinto else 'Registro de consumo clínico en carro',
                     f'Carro: {carro.nombre}',
-                    valores_anteriores={'estado': estado_anterior, 'precinto': carro.numero_precinto},
+                    valores_anteriores=valores_ant_consumo,
                     valores_nuevos={
                         'estado': carro.estado,
                         'medicamento': item.medicamento.nombre_generico,
@@ -469,7 +477,7 @@ def reponer_carro(request, pk):
                     pk=request.POST.get('lote')
                 )
                 cantidad = int(request.POST.get('cantidad', 0) or 0)
-                nuevo_precinto = request.POST.get('nuevo_precinto', '').strip()
+                nuevo_precinto = request.POST.get('nuevo_precinto', '').strip() if carro.requiere_precinto else ''
 
                 if cantidad <= 0:
                     raise ValueError('La cantidad a reponer debe ser mayor a cero.')
@@ -478,8 +486,8 @@ def reponer_carro(request, pk):
                         f'La cantidad a reponer ({cantidad}) excede el faltante del ítem en el carro '
                         f'(Actual: {item.cantidad_actual} / Requerido: {item.cantidad_requerida} · Faltante: {item.faltante}).'
                     )
-                if not nuevo_precinto:
-                    raise ValueError('Debe ingresar el número del nuevo precinto de seguridad instalado.')
+                if carro.requiere_precinto and not nuevo_precinto:
+                    raise ValueError('Debe ingresar el número del nuevo precinto de seguridad instalado en el Carro de Paro.')
                 if lote.medicamento_id != item.medicamento_id:
                     raise ValueError(
                         f'El lote seleccionado pertenece a {lote.medicamento.nombre_generico} y no coincide con '
@@ -499,16 +507,42 @@ def reponer_carro(request, pk):
                 item.cantidad_actual += cantidad
                 item.save()
 
+                motivo_mov = (
+                    f'Reposición de {carro.nombre} (Precinto {nuevo_precinto})'
+                    if carro.requiere_precinto
+                    else f'Reposición de stock en {carro.nombre}'
+                )
                 MovimientoStock.objects.create(
                     lote=lote,
                     tipo=MovimientoStock.TipoMovimiento.EGRESO_CARRO,
                     cantidad=-cantidad,
                     cantidad_anterior=cantidad_anterior,
                     cantidad_posterior=lote.cantidad_actual,
-                    motivo=f'Reposición de {carro.nombre} (Precinto {nuevo_precinto})',
+                    motivo=motivo_mov,
                     usuario=request.user,
                     ubicacion_origen=lote.ubicacion,
                 )
+
+                if lote.medicamento.es_controlado:
+                    from controlados.models import LibroControlados
+                    from core.models import Usuario
+                    qf_resp = (
+                        request.user
+                        if request.user.rol == 'quimico'
+                        else (Usuario.objects.filter(rol=Usuario.Rol.QUIMICO_FARMACEUTICO, is_active=True).first() or request.user)
+                    )
+                    LibroControlados.objects.create(
+                        folio=LibroControlados.siguiente_folio(),
+                        medicamento=lote.medicamento,
+                        lote=lote,
+                        tipo_movimiento=LibroControlados.TipoMovimiento.EGRESO,
+                        cantidad=cantidad,
+                        saldo_anterior=cantidad_anterior,
+                        saldo_posterior=lote.cantidad_actual,
+                        quimico_responsable=qf_resp,
+                        verificacion_2fa=(request.user.rol == 'quimico'),
+                        observaciones=motivo_mov,
+                    )
 
                 ReposicionCarro.objects.create(
                     carro=carro,
@@ -520,8 +554,9 @@ def reponer_carro(request, pk):
                 )
 
                 precinto_anterior = carro.numero_precinto
-                carro.numero_precinto = nuevo_precinto
-                carro.fecha_ultimo_precinto = timezone.now()
+                if carro.requiere_precinto:
+                    carro.numero_precinto = nuevo_precinto
+                    carro.fecha_ultimo_precinto = timezone.now()
 
                 if carro.esta_completo:
                     carro.estado = CarroClinico.EstadoCarro.COMPLETO
@@ -529,25 +564,35 @@ def reponer_carro(request, pk):
                     carro.estado = CarroClinico.EstadoCarro.INCOMPLETO
                 carro.save()
 
+                valores_ant_repo = {'precinto': precinto_anterior} if carro.requiere_precinto else {}
+                valores_nue_repo = {
+                    'medicamento': item.medicamento.nombre_generico,
+                    'cantidad_repuesta': cantidad,
+                    'lote': lote.numero_lote,
+                    'estado': carro.estado,
+                }
+                if carro.requiere_precinto:
+                    valores_nue_repo['nuevo_precinto'] = nuevo_precinto
+
                 registrar_auditoria(
                     request.user,
-                    'Reposición y sellado de carro clínico',
+                    'Reposición y sellado de Carro de Paro' if carro.requiere_precinto else 'Reposición de stock en carro clínico',
                     f'Carro: {carro.nombre}',
-                    valores_anteriores={'precinto': precinto_anterior},
-                    valores_nuevos={
-                        'medicamento': item.medicamento.nombre_generico,
-                        'cantidad_repuesta': cantidad,
-                        'lote': lote.numero_lote,
-                        'nuevo_precinto': nuevo_precinto,
-                        'estado': carro.estado,
-                    }
+                    valores_anteriores=valores_ant_repo,
+                    valores_nuevos=valores_nue_repo,
                 )
 
-                messages.success(
-                    request,
-                    f'Reposición completada ({item.medicamento.nombre_generico} +{cantidad}). '
-                    f'Nuevo precinto registrado: {nuevo_precinto}.'
-                )
+                if carro.requiere_precinto:
+                    messages.success(
+                        request,
+                        f'Reposición completada ({item.medicamento.nombre_generico} +{cantidad}). '
+                        f'Nuevo precinto registrado: {nuevo_precinto}.'
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f'Reposición de stock completada ({item.medicamento.nombre_generico} +{cantidad}).'
+                    )
         except ValueError as ve:
             messages.error(request, str(ve))
         except Exception as e:

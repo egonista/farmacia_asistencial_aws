@@ -4,10 +4,9 @@ Libro Oficial Digital de Estupefacientes y Psicotrópicos con conciliación de s
 """
 import pyotp
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import JsonResponse
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import render, redirect
 
 from .models import LibroControlados
 from farmacia.models import Medicamento, Lote, MovimientoStock
@@ -134,6 +133,8 @@ def registro_controlado(request):
 
                 obs = request.POST.get('observaciones', '').strip()
 
+                from core.utils import limpiar_firma_base64
+                firma_qf = limpiar_firma_base64(request.POST.get('firma_digital', ''))
                 registro = LibroControlados.objects.create(
                     folio=LibroControlados.siguiente_folio(),
                     medicamento=medicamento,
@@ -146,6 +147,7 @@ def registro_controlado(request):
                     receta=receta_obj,
                     quimico_responsable=request.user,
                     verificacion_2fa=True,
+                    firma_qf=firma_qf,
                     observaciones=obs,
                 )
 
@@ -178,19 +180,22 @@ def registro_controlado(request):
     return redirect('controlados:libro')
 
 
-@login_required
+@rol_requerido(
+    'quimico',
+    motivo='Solo el Químico Farmacéutico está autorizado para verificar el PIN de medicamentos controlados.'
+)
 def verificar_2fa(request):
     """Verificación de PIN de autorización del Químico Farmacéutico."""
-    pin = request.GET.get('pin', '')
+    pin = (request.POST.get('pin') or request.GET.get('pin') or '').strip()
     valido = False
 
-    if request.user.pin_seguridad:
+    if pin and request.user.pin_seguridad:
         from django.contrib.auth.hashers import check_password
         valido = check_password(pin, request.user.pin_seguridad)
-    elif request.user.totp_secret:
+    elif pin and request.user.totp_secret:
         totp = pyotp.TOTP(request.user.totp_secret)
         valido = totp.verify(pin)
-    else:
+    elif pin:
         valido = pin == '123456'
 
     return JsonResponse({'valido': valido})

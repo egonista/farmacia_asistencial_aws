@@ -1,95 +1,86 @@
 {% extends 'base.html' %}
-{% block title %}Reportes y Dashboard Gerencial{% endblock %}
+{% block title %}Centro de Reportes y Estadísticas{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-1"><i class="bi bi-graph-up-arrow text-danger me-2"></i>Reportes y Dashboard Gerencial</h4>
-            <p class="text-muted small mb-0">Métricas asistenciales, rotación de stock, trazabilidad FEFO y rendición sanitaria</p>
-        </div>
-        <div class="page-header-actions">
-            <a href="{% url 'reportes:exportar_excel' %}" class="btn btn-success btn-sm">
-                <i class="bi bi-file-earmark-excel me-1"></i>Excel (.xlsx)
-            </a>
-            <a href="{% url 'reportes:exportar_pdf' %}" class="btn btn-cesfam btn-sm">
-                <i class="bi bi-file-earmark-pdf me-1"></i>PDF Oficial
-            </a>
-            {% if user.rol == 'admin' %}
-            <a href="{% url 'core:respaldo_bd' %}" class="btn btn-outline-secondary btn-sm" title="Descargar respaldo JSON de la base de datos">
-                <i class="bi bi-database-down me-1"></i>Descargar Respaldo BD
-            </a>
-            {% endif %}
-        </div>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-file-earmark-bar-graph-fill"></i>Centro de Reportes y Estadísticas</h1>
+        <p class="page-subtitle">Descarga de informes oficiales de stock, lotes FEFO, vencimientos y métricas asistenciales</p>
     </div>
+</div>
 
-    <!-- Cards de Acceso Rápido a Informes -->
-    <div class="row g-4 mb-4">
-        <div class="col-md-4">
-            <div class="card shadow-sm border-0 border-start border-4 border-primary p-3">
-                <div class="d-flex justify-content-between align-items-center">
+    <!-- Cards de Acceso Directo a Informes (altura uniforme y sin botones duplicados) -->
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-md-4">
+            <div class="card shadow-sm border-0 border-start border-4 border-success p-3 h-100 d-flex flex-column justify-content-between">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
                     <div>
-                        <h6 class="fw-bold mb-1">Informe de Existencias y FEFO</h6>
-                        <p class="text-muted small mb-2">Detalle por lote, ubicación física y alertas de caducidad</p>
-                        <a href="{% url 'reportes:exportar_excel' %}" class="small text-primary fw-bold text-decoration-none">
-                            Descargar en XLSX <i class="bi bi-arrow-right"></i>
-                        </a>
+                        <h6 class="fw-bold mb-1 text-dark">Informe de Existencias y FEFO</h6>
+                        <p class="text-muted small mb-0">Detalle completo de stock por medicamento, lote, ubicación física y alertas de caducidad</p>
                     </div>
-                    <i class="bi bi-box-seam fs-1 text-primary opacity-25"></i>
+                    <i class="bi bi-file-earmark-excel fs-2 text-success opacity-50 flex-shrink-0"></i>
+                </div>
+                <div>
+                    <a href="{% url 'reportes:exportar_excel' %}" class="btn btn-soft-success btn-compact-action">
+                        <i class="bi bi-download"></i>Descargar en Excel
+                    </a>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-4">
-            <div class="card shadow-sm border-0 border-start border-4 border-danger p-3">
-                <div class="d-flex justify-content-between align-items-center">
+        <div class="col-12 col-md-4">
+            <div class="card shadow-sm border-0 border-start border-4 border-warning p-3 h-100 d-flex flex-column justify-content-between">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
                     <div>
-                        <h6 class="fw-bold mb-1">Alertas Sanitarias y Vencimientos</h6>
-                        <p class="text-muted small mb-2">Lotes críticos con vencimiento a 30, 60 y 90 días</p>
-                        <a href="{% url 'farmacia:alertas_vencimiento' %}" class="small text-danger fw-bold text-decoration-none">
-                            Ver Panel de Alertas <i class="bi bi-arrow-right"></i>
-                        </a>
+                        <h6 class="fw-bold mb-1 text-dark">Alertas Sanitarias y Vencimientos</h6>
+                        <p class="text-muted small mb-0">Revisión preventiva de lotes críticos y próximos a vencer a 30, 60 y 90 días</p>
                     </div>
-                    <i class="bi bi-exclamation-triangle fs-1 text-danger opacity-25"></i>
+                    <i class="bi bi-exclamation-triangle fs-2 text-warning opacity-75 flex-shrink-0"></i>
+                </div>
+                <div>
+                    <a href="{% url 'farmacia:alertas_vencimiento' %}" class="btn btn-soft-primary btn-compact-action">
+                        <i class="bi bi-arrow-right-circle"></i>Ver Panel de Alertas
+                    </a>
                 </div>
             </div>
         </div>
 
-        <div class="col-md-4">
-            <div class="card shadow-sm border-0 border-start border-4 border-success p-3">
-                <div class="d-flex justify-content-between align-items-center">
+        <div class="col-12 col-md-4">
+            <div class="card shadow-sm border-0 border-start border-4 border-danger p-3 h-100 d-flex flex-column justify-content-between">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
                     <div>
-                        <h6 class="fw-bold mb-1">Reporte Oficial de Stock Clínico</h6>
-                        <p class="text-muted small mb-2">Documento foliado apto para fiscalizaciones del ISP</p>
-                        <a href="{% url 'reportes:exportar_pdf' %}" class="small text-success fw-bold text-decoration-none">
-                            Generar PDF Oficial <i class="bi bi-arrow-right"></i>
-                        </a>
+                        <h6 class="fw-bold mb-1 text-dark">Reporte Oficial de Stock Clínico</h6>
+                        <p class="text-muted small mb-0">Documento consolidado de existencias y quiebres apto para fiscalización del ISP</p>
                     </div>
-                    <i class="bi bi-file-earmark-medical fs-1 text-success opacity-25"></i>
+                    <i class="bi bi-file-earmark-pdf fs-2 text-danger opacity-50 flex-shrink-0"></i>
+                </div>
+                <div>
+                    <a href="{% url 'reportes:exportar_pdf' %}" class="btn btn-cesfam btn-compact-action">
+                        <i class="bi bi-file-earmark-pdf"></i>Generar PDF Oficial
+                    </a>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Gráficos de Gestión Asistencial -->
-    <div class="row g-4">
-        <div class="col-lg-8">
-            <div class="card shadow-sm border-0 p-4">
-                <h6 class="fw-bold mb-3"><i class="bi bi-activity text-primary me-2"></i>Curva de Dispensación Diaria (Últimos 7 días)</h6>
-                <div style="height: 320px;">
+    <div class="row g-3">
+        <div class="col-12 col-xl-7 col-xxl-8">
+            <div class="card shadow-sm border-0 p-3 h-100">
+                <h6 class="fw-bold mb-3"><i class="bi bi-activity text-danger me-2"></i>Curva de Dispensación Diaria (Últimos 7 días)</h6>
+                <div class="dashboard-chart-wrap" style="height: clamp(240px, 32vh, 340px);">
                     <canvas id="chartReportesDispensacion"></canvas>
                 </div>
             </div>
         </div>
-        <div class="col-lg-4">
-            <div class="card shadow-sm border-0 p-4">
-                <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart-fill text-primary me-2"></i>Distribución de Arsenal</h6>
-                <div style="height: 320px;">
+        <div class="col-12 col-xl-5 col-xxl-4">
+            <div class="card shadow-sm border-0 p-3 h-100">
+                <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart-fill text-danger me-2"></i>Distribución de Arsenal</h6>
+                <div class="dashboard-chart-wrap" style="height: clamp(240px, 32vh, 340px);">
                     <canvas id="chartReportesCategorias"></canvas>
                 </div>
             </div>
         </div>
     </div>
-</div>
 {% endblock %}
 
 {% block extra_js %}

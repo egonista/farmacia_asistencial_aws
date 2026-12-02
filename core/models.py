@@ -47,6 +47,11 @@ class SeccionCurso(models.Model):
         if SeccionCurso.objects.exclude(pk=self.pk).filter(nombre__iexact=self.nombre).exists():
             raise ValidationError({'nombre': f'Ya existe una sección registrada con el nombre "{self.nombre}".'})
 
+    def save(self, *args, **kwargs):
+        if self.nombre:
+            self.nombre = self.nombre.strip()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.nombre
 
@@ -108,6 +113,16 @@ class Usuario(AbstractUser):
 
     def __str__(self):
         return f'{self.get_full_name()} ({self.get_rol_display()})'
+
+    def save(self, *args, **kwargs):
+        from core.utils import validar_rut, formatear_rut
+        if self.username:
+            self.username = self.username.strip()
+        if self.email:
+            self.email = self.email.strip().lower()
+        if self.rut and validar_rut(self.rut):
+            self.rut = formatear_rut(self.rut)
+        super().save(*args, **kwargs)
 
     def tiene_permiso_controlados(self):
         """Solo el Químico Farmacéutico tiene atribución legal para operar y firmar el Libro de Controlados."""
@@ -210,11 +225,23 @@ class Paciente(models.Model):
         )
 
     def clean(self):
-        from core.utils import validar_rut
-        if self.rut and not validar_rut(self.rut):
-            raise ValidationError({'rut': 'El RUT ingresado no es válido (Módulo 11).'})
-        if self.tercero_autorizado_rut and not validar_rut(self.tercero_autorizado_rut):
-            raise ValidationError({'tercero_autorizado_rut': 'El RUT del tercero autorizado no es válido (Módulo 11).'})
+        from core.utils import validar_rut, formatear_rut
+        if self.rut:
+            if not validar_rut(self.rut):
+                raise ValidationError({'rut': 'El RUT ingresado no es válido (Módulo 11).'})
+            self.rut = formatear_rut(self.rut)
+        if self.tercero_autorizado_rut:
+            if not validar_rut(self.tercero_autorizado_rut):
+                raise ValidationError({'tercero_autorizado_rut': 'El RUT del tercero autorizado no es válido (Módulo 11).'})
+            self.tercero_autorizado_rut = formatear_rut(self.tercero_autorizado_rut)
+
+    def save(self, *args, **kwargs):
+        from core.utils import validar_rut, formatear_rut
+        if self.rut and validar_rut(self.rut):
+            self.rut = formatear_rut(self.rut)
+        if self.tercero_autorizado_rut and validar_rut(self.tercero_autorizado_rut):
+            self.tercero_autorizado_rut = formatear_rut(self.tercero_autorizado_rut)
+        super().save(*args, **kwargs)
 
 
 class MedicoPrescriptor(models.Model):
@@ -243,10 +270,29 @@ class MedicoPrescriptor(models.Model):
     def __str__(self):
         return f'Dr(a). {self.apellido_paterno} {self.apellido_materno}, {self.nombres} (SIS: {self.registro_sis})'
 
+    @property
+    def nombre_completo(self):
+        return f'{self.nombres} {self.apellido_paterno} {self.apellido_materno}'.strip()
+
+    def get_full_name(self):
+        return self.nombre_completo
+
     def clean(self):
-        from core.utils import validar_rut
-        if self.rut and not validar_rut(self.rut):
-            raise ValidationError({'rut': 'El RUT del médico no es válido.'})
+        from core.utils import validar_rut, formatear_rut
+        if self.rut:
+            if not validar_rut(self.rut):
+                raise ValidationError({'rut': 'El RUT del médico no es válido.'})
+            self.rut = formatear_rut(self.rut)
+        if self.registro_sis:
+            self.registro_sis = self.registro_sis.strip().upper()
+
+    def save(self, *args, **kwargs):
+        from core.utils import validar_rut, formatear_rut
+        if self.rut and validar_rut(self.rut):
+            self.rut = formatear_rut(self.rut)
+        if self.registro_sis:
+            self.registro_sis = self.registro_sis.strip().upper()
+        super().save(*args, **kwargs)
 
 
 class AuditoriaInmutable(models.Model):
@@ -472,15 +518,20 @@ class EscenarioSimulacion(models.Model):
                                 motivo=f'Incidencia simulada (Quiebre de stock en vitrina) — Escenario: {self.nombre}',
                             )
             elif vitrina:
-                Lote.objects.create(
+                Lote.objects.update_or_create(
                     medicamento=med,
                     numero_lote=f'SIM-QUIEBRE-{self.pk}',
-                    fecha_fabricacion=hoy - timedelta(days=30),
-                    fecha_vencimiento=hoy + timedelta(days=180),
-                    cantidad_inicial=max(objetivo, 1),
-                    cantidad_actual=objetivo,
                     ubicacion=vitrina,
-                    proveedor='Simulación Docente CESFAM',
+                    defaults={
+                        'fecha_fabricacion': hoy - timedelta(days=30),
+                        'fecha_vencimiento': hoy + timedelta(days=180),
+                        'cantidad_inicial': max(objetivo, 1),
+                        'cantidad_actual': objetivo,
+                        'proveedor': 'Simulación Docente CESFAM',
+                        'activo': True,
+                        'en_cuarentena': False,
+                        'motivo_cuarentena': '',
+                    },
                 )
 
             # Si aún existe stock en Bodega que impide entrar en quiebre real, ajustarlo para disparar alerta CENABAST
@@ -508,13 +559,15 @@ class EscenarioSimulacion(models.Model):
                         motivo=f'Incidencia simulada (Quiebre total de stock para pedido CENABAST) — Escenario: {self.nombre}',
                     )
 
-            AlertaSistema.objects.create(
-                tipo='quiebre_stock',
-                nivel='CRITICO',
-                medicamento=f'{med.nombre_generico} {med.concentracion}',
-                ubicacion=vitrina.nombre if vitrina else 'Vitrina de Dispensación',
-                mensaje=f'Quiebre simulado por escenario "{self.nombre}": stock disponible reducido a {med.stock_total} (mínimo: {med.stock_minimo}).',
-            )
+            msg_quiebre = f'Quiebre simulado por escenario "{self.nombre}": stock disponible reducido a {med.stock_total} (mínimo: {med.stock_minimo}).'
+            if not AlertaSistema.objects.filter(tipo='quiebre_stock', medicamento=f'{med.nombre_generico} {med.concentracion}', mensaje=msg_quiebre, leida=False).exists():
+                AlertaSistema.objects.create(
+                    tipo='quiebre_stock',
+                    nivel='CRITICO',
+                    medicamento=f'{med.nombre_generico} {med.concentracion}',
+                    ubicacion=vitrina.nombre if vitrina else 'Vitrina de Dispensación',
+                    mensaje=msg_quiebre,
+                )
             resumen.append(f'Quiebre de stock de {med.nombre_generico} (stock: {med.stock_total}/{med.stock_minimo})')
 
         # 2. Simular alerta FEFO (lote crítico a 12 días) + lote vencido en Vitrina para Baja a Cuarentena
@@ -540,27 +593,29 @@ class EscenarioSimulacion(models.Model):
                 lote_crit, _ = Lote.objects.update_or_create(
                     medicamento=med_fefo,
                     numero_lote=num_lote,
+                    ubicacion=vitrina,
                     defaults={
                         'fecha_fabricacion': hoy - timedelta(days=180),
                         'fecha_vencimiento': venc_critico,
                         'cantidad_inicial': 20,
                         'cantidad_actual': 15,
-                        'ubicacion': vitrina,
                         'proveedor': 'Simulación Docente FEFO',
                         'activo': True,
                         'en_cuarentena': False,
                         'motivo_cuarentena': '',
                     },
                 )
-                AlertaSistema.objects.create(
-                    tipo='vencimiento_critico',
-                    nivel='CRITICO',
-                    medicamento=f'{med_fefo.nombre_generico} {med_fefo.concentracion}',
-                    lote=lote_crit.numero_lote,
-                    dias_restantes=12,
-                    ubicacion=vitrina.nombre,
-                    mensaje=f'Lote crítico simulado ({lote_crit.numero_lote}) vence en 12 días — Escenario "{self.nombre}".',
-                )
+                msg_crit = f'Lote crítico simulado ({lote_crit.numero_lote}) vence en 12 días — Escenario "{self.nombre}".'
+                if not AlertaSistema.objects.filter(tipo='vencimiento_critico', lote=lote_crit.numero_lote, leida=False).exists():
+                    AlertaSistema.objects.create(
+                        tipo='vencimiento_critico',
+                        nivel='CRITICO',
+                        medicamento=f'{med_fefo.nombre_generico} {med_fefo.concentracion}',
+                        lote=lote_crit.numero_lote,
+                        dias_restantes=12,
+                        ubicacion=vitrina.nombre,
+                        mensaje=msg_crit,
+                    )
                 resumen.append(f'Lote crítico FEFO {lote_crit.numero_lote} ({med_fefo.nombre_generico}, vence en 12 días)')
 
                 # Lote vencido en Vitrina para demostrar bloqueo FEFO y Baja a Cuarentena por Q.F.
@@ -568,27 +623,29 @@ class EscenarioSimulacion(models.Model):
                 lote_venc, _ = Lote.objects.update_or_create(
                     medicamento=med_fefo,
                     numero_lote=num_lote_venc,
+                    ubicacion=vitrina,
                     defaults={
                         'fecha_fabricacion': hoy - timedelta(days=365),
                         'fecha_vencimiento': hoy - timedelta(days=7),
                         'cantidad_inicial': 10,
                         'cantidad_actual': 10,
-                        'ubicacion': vitrina,
                         'proveedor': 'Simulación Docente — Pendiente Baja a Cuarentena',
                         'activo': True,
                         'en_cuarentena': False,
                         'motivo_cuarentena': '',
                     },
                 )
-                AlertaSistema.objects.create(
-                    tipo='lote_vencido',
-                    nivel='CRITICO',
-                    medicamento=f'{med_fefo.nombre_generico} {med_fefo.concentracion}',
-                    lote=lote_venc.numero_lote,
-                    dias_restantes=-7,
-                    ubicacion=vitrina.nombre,
-                    mensaje=f'Lote vencido en vitrina ({lote_venc.numero_lote}, vencido hace 7 días) pendiente de baja a cuarentena — Escenario "{self.nombre}".',
-                )
+                msg_venc = f'Lote vencido en vitrina ({lote_venc.numero_lote}, vencido hace 7 días) pendiente de baja a cuarentena — Escenario "{self.nombre}".'
+                if not AlertaSistema.objects.filter(tipo='lote_vencido', lote=lote_venc.numero_lote, leida=False).exists():
+                    AlertaSistema.objects.create(
+                        tipo='lote_vencido',
+                        nivel='CRITICO',
+                        medicamento=f'{med_fefo.nombre_generico} {med_fefo.concentracion}',
+                        lote=lote_venc.numero_lote,
+                        dias_restantes=-7,
+                        ubicacion=vitrina.nombre,
+                        mensaje=msg_venc,
+                    )
                 resumen.append(f'Lote vencido en vitrina {lote_venc.numero_lote} ({med_fefo.nombre_generico}, pendiente cuarentena)')
 
         # 3. Simular consumo de emergencia en Carro de Paro (2 ampollas de Adrenalina por Personal Clínico)
@@ -616,14 +673,16 @@ class EscenarioSimulacion(models.Model):
                         Usuario.objects.filter(rol=Usuario.Rol.PERSONAL_CLINICO, is_active=True).order_by('id').first()
                         or usuario
                     )
-                    ConsumoCarroClinico.objects.create(
-                        carro=carro,
-                        item=item,
-                        cantidad_consumida=consumir,
-                        motivo=f'Emergencia simulada (Código Azul — Reanimación) — Escenario: {self.nombre}',
-                        paciente_atendido='Caso Simulado de Urgencia',
-                        personal_clinico=clinico,
-                    )
+                    motivo_cons = f'Emergencia simulada (Código Azul — Reanimación) — Escenario: {self.nombre}'
+                    if not ConsumoCarroClinico.objects.filter(carro=carro, item=item, motivo=motivo_cons, fecha__date=hoy).exists():
+                        ConsumoCarroClinico.objects.create(
+                            carro=carro,
+                            item=item,
+                            cantidad_consumida=consumir,
+                            motivo=motivo_cons,
+                            paciente_atendido='Caso Simulado de Urgencia',
+                            personal_clinico=clinico,
+                        )
                     resumen.append(
                         f'Consumo en {carro.nombre}: -{consumir} {item.medicamento.nombre_generico} por {clinico.get_full_name() or clinico.username} (Precinto Roto — Pendiente Resellado)'
                     )

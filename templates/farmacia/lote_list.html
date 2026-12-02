@@ -1,23 +1,22 @@
 {% extends 'base.html' %}
 {% block title %}Lotes / Stock{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-0"><i class="bi bi-box-seam text-danger me-2"></i>Lotes / Stock (FEFO)</h4>
-            <p class="text-muted small mb-0 mt-1">Control de lotes en Bodega Central y Vitrina, ordenados por fecha de vencimiento y gestión de bajas a cuarentena</p>
-        </div>
-        <div class="page-header-actions">
-            {% if user.rol == 'admin' or user.rol == 'tecnico' or user.rol == 'quimico' %}
-            <a href="{% url 'farmacia:traspaso' %}" class="btn btn-outline-dark btn-sm">
-                <i class="bi bi-arrow-left-right me-1"></i>Traspaso Bodega → Vitrina
-            </a>
-            {% endif %}
-            <a href="{% url 'farmacia:lote_crear' %}" class="btn btn-cesfam btn-sm">
-                <i class="bi bi-plus-circle me-1"></i>+ Nuevo Lote
-            </a>
-        </div>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-box-seam"></i>Lotes / Stock (FEFO)</h1>
+        <p class="page-subtitle">Control de lotes en Bodega Central y Vitrina, ordenados por fecha de vencimiento y gestión de bajas a cuarentena</p>
     </div>
+    <div class="page-actions">
+        {% if user.rol == 'admin' or user.rol == 'tecnico' or user.rol == 'quimico' %}
+        <a href="{% url 'farmacia:traspaso' %}" class="btn btn-soft-primary">
+            <i class="bi bi-arrow-left-right"></i>Traspaso Bodega → Vitrina
+        </a>
+        {% endif %}
+        <a href="{% url 'farmacia:lote_crear' %}" class="btn btn-cesfam">
+            <i class="bi bi-plus-circle"></i>Nuevo Lote
+        </a>
+    </div>
+</div>
 
     <!-- Pestañas contextuales del módulo Inventario, Bodega & FEFO -->
     <ul class="nav nav-tabs mb-3">
@@ -97,51 +96,54 @@
             </form>
             <div id="liveResultsLotes">
             <div class="table-responsive">
-                <table class="table table-cesfam align-middle">
+                <table class="table table-cesfam align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Lote</th>
-                            <th>Medicamento</th>
+                            <th>Medicamento / Lote</th>
                             <th>Ubicación</th>
                             <th>Stock</th>
-                            <th>F. Vencimiento</th>
-                            <th>Días</th>
-                            <th>Alerta / Estado</th>
+                            <th>Vencimiento</th>
+                            <th>Estado</th>
                             <th class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                     {% for l in lotes %}
                     <tr class="{% if l.en_cuarentena %}table-secondary text-muted{% elif l.esta_vencido %}table-danger{% elif l.dias_para_vencer <= 30 %}table-warning{% endif %}">
-                        <td class="whitespace-nowrap text-nowrap"><strong><code>{{ l.numero_lote }}</code></strong></td>
                         <td>
                             <a href="{% url 'farmacia:medicamento_detalle' l.medicamento.pk %}" class="text-decoration-none text-dark" title="Ver ficha y Kardex del medicamento">
-                                <strong>{{ l.medicamento.nombre_generico }}</strong> {{ l.medicamento.concentracion }}
+                                <strong>{{ l.medicamento.nombre_generico }}</strong> <span class="text-muted small">{{ l.medicamento.concentracion }}</span>
                             </a>
-                            {% if l.en_cuarentena and l.motivo_cuarentena %}
-                            <br><small class="text-muted">Motivo baja: {{ l.motivo_cuarentena }}</small>
-                            {% endif %}
+                            <div class="mt-1">
+                                <code class="fw-bold small">{{ l.numero_lote }}</code>
+                                {% if l.en_cuarentena and l.motivo_cuarentena %}
+                                <span class="text-muted small ms-1">· {{ l.motivo_cuarentena }}</span>
+                                {% endif %}
+                            </div>
                         </td>
                         <td class="small">{{ l.ubicacion.nombre }}</td>
                         <td class="fw-bold whitespace-nowrap text-nowrap">{{ l.cantidad_actual }}</td>
-                        <td class="small whitespace-nowrap text-nowrap">{{ l.fecha_vencimiento|date:"d/m/Y" }}</td>
-                        <td class="small fw-bold whitespace-nowrap text-nowrap">{{ l.dias_para_vencer }}d</td>
-                        <td>
+                        <td class="small whitespace-nowrap text-nowrap">
+                            <div>{{ l.fecha_vencimiento|date:"d/m/Y" }}</div>
+                            <div class="fw-bold {% if l.esta_vencido %}text-danger{% elif l.dias_para_vencer <= 30 %}text-warning{% else %}text-muted{% endif %}" style="font-size: 0.74rem;">{{ l.dias_para_vencer }}d</div>
+                        </td>
+                        <td class="whitespace-nowrap text-nowrap">
                             {% if l.en_cuarentena %}
-                            <span class="badge bg-dark">CUARENTENA / BAJA</span>
+                            <span class="badge bg-dark">CUARENTENA</span>
                             {% else %}
                             <span class="badge badge-{{ l.alerta_vencimiento }}">{{ l.alerta_vencimiento|upper }}</span>
                             {% endif %}
                         </td>
-                        <td class="text-end">
+                        <td class="text-end whitespace-nowrap text-nowrap">
                             {% if l.en_cuarentena %}
                             <span class="badge bg-secondary">Retirado ({{ l.fecha_cuarentena|date:"d/m/Y" }})</span>
                             {% elif l.esta_vencido %}
                                 {% if user.rol == 'admin' or user.rol == 'quimico' %}
-                                <button type="button" class="btn btn-sm btn-danger fw-bold shadow-sm"
+                                <button type="button" class="btn btn-sm btn-soft-danger"
                                         data-bs-toggle="modal"
-                                        data-bs-target="#modalCuarentena{{ l.pk }}">
-                                    <i class="bi bi-trash3-fill me-1"></i>Retirar / Dar de Baja (Cuarentena)
+                                        data-bs-target="#modalCuarentena{{ l.pk }}"
+                                        title="Retirar y dar de baja a cuarentena">
+                                    <i class="bi bi-trash3-fill"></i>Dar de Baja
                                 </button>
                                 <!-- Modal Confirmar Baja a Cuarentena -->
                                 <div class="modal fade text-start" id="modalCuarentena{{ l.pk }}" tabindex="-1" aria-hidden="true">
@@ -182,7 +184,7 @@
                             <div class="d-inline-flex flex-wrap justify-content-end gap-1">
                                 {% if user.rol == 'admin' or user.rol == 'quimico' %}
                                 <button type="button"
-                                        class="btn btn-sm btn-outline-danger fw-semibold btn-abrir-ajuste-lote"
+                                        class="btn btn-sm btn-soft-danger btn-abrir-ajuste-lote"
                                         data-bs-toggle="modal"
                                         data-bs-target="#modalAjustarStockLote"
                                         data-action-url="{% url 'farmacia:lote_ajustar' l.pk %}"
@@ -191,25 +193,25 @@
                                         data-ubicacion="{{ l.ubicacion.nombre }}"
                                         data-stock="{{ l.cantidad_actual }}"
                                         data-minimo="{{ l.medicamento.stock_minimo }}">
-                                    <i class="bi bi-sliders me-1"></i>Ajustar / Merma
+                                    <i class="bi bi-sliders"></i>Ajustar
                                 </button>
                                 {% endif %}
                                 {% if l.ubicacion.tipo == 'bodega' and l.cantidad_actual > 0 %}
                                     {% if user.rol == 'admin' or user.rol == 'tecnico' or user.rol == 'quimico' %}
-                                    <a href="{% url 'farmacia:traspaso' %}?lote={{ l.pk }}" class="btn btn-sm btn-cesfam">
-                                        <i class="bi bi-arrow-left-right me-1"></i>Traspasar a Vitrina
+                                    <a href="{% url 'farmacia:traspaso' %}?lote={{ l.pk }}" class="btn btn-sm btn-soft-primary" title="Traspasar a Vitrina">
+                                        <i class="bi bi-arrow-left-right"></i>Traspasar
                                     </a>
                                     {% endif %}
                                 {% endif %}
-                                <a href="{% url 'farmacia:medicamento_detalle' l.medicamento.pk %}" class="btn btn-sm btn-outline-dark">
-                                    <i class="bi bi-journal-text me-1"></i>Kardex
+                                <a href="{% url 'farmacia:medicamento_detalle' l.medicamento.pk %}" class="btn btn-sm btn-surface">
+                                    <i class="bi bi-journal-text"></i>Kardex
                                 </a>
                             </div>
                             {% endif %}
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="8" class="text-center text-muted py-4">No se encontraron lotes en esta vista.</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted py-4">No se encontraron lotes en esta vista.</td></tr>
                     {% endfor %}
                     </tbody>
                 </table>
@@ -217,7 +219,6 @@
             </div>
         </div>
     </div>
-</div>
 
 {% if user.rol == 'admin' or user.rol == 'quimico' %}
 <!-- Modal Reutilizable: Ajuste de Inventario / Merma de Stock en Lote -->

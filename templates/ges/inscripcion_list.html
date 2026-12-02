@@ -1,13 +1,12 @@
 {% extends 'base.html' %}
 {% block title %}Inscripciones GES/AUGE{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h4 class="fw-bolder mb-1"><i class="bi bi-shield-check text-danger me-2"></i>Inscripciones GES / AUGE</h4>
-            <p class="text-muted small mb-0">Control de patologías garantizadas y saldo de cuotas farmacológicas por paciente</p>
-        </div>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-shield-check"></i>Inscripciones GES / AUGE</h1>
+        <p class="page-subtitle">Control de patologías garantizadas y saldo de cuotas farmacológicas por paciente</p>
     </div>
+</div>
 
     <ul class="nav nav-tabs mb-3">
         <li class="nav-item">
@@ -20,6 +19,13 @@
                 <i class="bi bi-shield-check text-danger me-1"></i>Cuotas GES
             </a>
         </li>
+        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+        <li class="nav-item">
+            <a class="nav-link text-muted fw-semibold" href="{% url 'core:medico_list' %}">
+                <i class="bi bi-heart-pulse me-1"></i>Médicos Prescriptores
+            </a>
+        </li>
+        {% endif %}
     </ul>
 
     {% if user.rol == 'admin' and escenario_activo %}
@@ -57,28 +63,31 @@
             </form>
 
             <div class="table-responsive">
-                <table class="table table-cesfam table-hover align-middle">
+                <table class="table table-cesfam table-hover align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Código</th>
                             <th>Patología GES</th>
-                            <th>Paciente</th>
-                            <th>RUT</th>
-                            <th>Fecha Inscripción</th>
-                            <th>Período Activo</th>
+                            <th>Paciente / RUT</th>
+                            <th>Inscripción / Período Activo</th>
                             <th>Estado</th>
-                            <th>Acciones</th>
+                            <th class="text-end">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for insc in inscripciones %}
                         <tr>
-                            <td class="whitespace-nowrap text-nowrap"><span class="badge bg-dark">{{ insc.patologia.codigo }}</span></td>
-                            <td><strong class="text-primary">{{ insc.patologia.nombre }}</strong></td>
-                            <td>{{ insc.paciente.nombre_completo }}</td>
-                            <td class="whitespace-nowrap text-nowrap"><code>{{ insc.paciente.rut }}</code></td>
-                            <td class="whitespace-nowrap text-nowrap">{{ insc.fecha_inscripcion|date:"d/m/Y" }}</td>
-                            <td class="whitespace-nowrap text-nowrap"><small>{{ insc.fecha_inicio_periodo|date:"d/m/Y" }} al {{ insc.fecha_fin_periodo|date:"d/m/Y" }}</small></td>
+                            <td>
+                                <span class="badge bg-dark me-1">{{ insc.patologia.codigo }}</span>
+                                <strong class="text-primary">{{ insc.patologia.nombre }}</strong>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark">{{ insc.paciente.nombre_completo }}</div>
+                                <code class="small">{{ insc.paciente.rut }}</code>
+                            </td>
+                            <td class="whitespace-nowrap text-nowrap">
+                                <div class="small fw-semibold">Insc.: {{ insc.fecha_inscripcion|date:"d/m/Y" }}</div>
+                                <div class="text-muted" style="font-size: 0.74rem;">{{ insc.fecha_inicio_periodo|date:"d/m/Y" }} al {{ insc.fecha_fin_periodo|date:"d/m/Y" }}</div>
+                            </td>
                             <td>
                                 {% if insc.activa %}
                                 <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Activa</span>
@@ -86,18 +95,20 @@
                                 <span class="badge bg-secondary">Inactiva</span>
                                 {% endif %}
                             </td>
-                            <td>
-                                <a href="{% url 'ges:inscripcion_detalle' insc.pk %}" class="btn btn-sm btn-outline-primary" title="Ver detalle y cuotas">
-                                    <i class="bi bi-eye-fill me-1"></i>Cuotas
-                                </a>
-                                <a href="{% url 'ges:verificar_ges' insc.paciente.pk %}" class="btn btn-sm btn-outline-info" title="Verificar cobertura completa">
-                                    <i class="bi bi-shield-check"></i>
-                                </a>
+                            <td class="text-end whitespace-nowrap text-nowrap">
+                                <div class="d-inline-flex gap-1">
+                                    <a href="{% url 'ges:inscripcion_detalle' insc.pk %}" class="btn btn-sm btn-soft-primary" title="Ver detalle y cuotas">
+                                        <i class="bi bi-eye-fill"></i>Cuotas
+                                    </a>
+                                    <a href="{% url 'ges:verificar_ges' insc.paciente.pk %}" class="btn btn-sm btn-surface" title="Verificar cobertura completa">
+                                        <i class="bi bi-shield-check"></i>
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="8" class="text-center py-4 text-muted">
+                            <td colspan="5" class="text-center py-4 text-muted">
                                 <i class="bi bi-folder-x fs-3 d-block mb-2"></i>
                                 {% if escenario_sin_pacientes and not query %}
                                 Este escenario aún no tiene pacientes asignados.
@@ -112,5 +123,4 @@
             </div>
         </div>
     </div>
-</div>
 {% endblock %}

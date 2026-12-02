@@ -2,49 +2,45 @@
 {% block title %}Dashboard Operacional{% endblock %}
 {% block content %}
 <!-- Encabezado Operacional -->
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <h4 class="fw-bolder mb-0 text-dark">
-            <i class="bi bi-speedometer2 text-danger me-2"></i>Panel de Control & Monitoreo Asistencial
-        </h4>
-        <p class="text-muted small mb-0 mt-1">
-            Supervisión en tiempo real de inventario, entregas asistenciales, carros clínicos y bitácora operacional
-        </p>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-speedometer2"></i>Panel de Control &amp; Monitoreo Asistencial</h1>
+        <p class="page-subtitle">Supervisión en tiempo real de inventario, entregas asistenciales, carros clínicos y bitácora operacional</p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="page-actions">
         {% if user.rol == 'quimico' %}
-        <a href="{% url 'controlados:libro' %}" class="btn btn-danger btn-sm px-3 py-2 fw-bold">
-            <i class="bi bi-journal-bookmark-fill me-1"></i>Libro de Controlados (ISP)
+        <a href="{% url 'farmacia:orden_list' %}" class="btn btn-soft-primary">
+            <i class="bi bi-truck"></i>Nuevo Pedido CENABAST
         </a>
-        <a href="{% url 'farmacia:orden_list' %}" class="btn btn-dark btn-sm px-3 py-2 fw-bold">
-            <i class="bi bi-truck me-1"></i>Nuevo Pedido CENABAST
+        <a href="{% url 'controlados:libro' %}" class="btn btn-cesfam">
+            <i class="bi bi-journal-bookmark-fill"></i>Libro de Controlados (ISP)
         </a>
         {% elif user.rol == 'tecnico' %}
-        <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-dispensar btn-sm px-3 py-2">
-            <i class="bi bi-clipboard2-check me-1"></i>Nueva Dispensación ($0 Copago)
+        <a href="{% url 'farmacia:traspaso' %}" class="btn btn-soft-primary">
+            <i class="bi bi-arrow-left-right"></i>Traspaso Bodega ➔ Vitrina
         </a>
-        <a href="{% url 'farmacia:traspaso' %}" class="btn btn-cesfam btn-sm px-3 py-2">
-            <i class="bi bi-arrow-left-right me-1"></i>Traspaso Bodega ➔ Vitrina
+        <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-dispensar">
+            <i class="bi bi-clipboard2-check"></i>Nueva Dispensación ($0 Copago)
         </a>
         {% elif user.rol == 'admin' %}
-        <a href="{% url 'core:usuario_list' %}" class="btn btn-dark btn-sm px-3 py-2">
-            <i class="bi bi-shield-lock me-1"></i>Usuarios y Roles
+        <a href="{% url 'core:usuario_list' %}" class="btn btn-surface">
+            <i class="bi bi-shield-lock"></i>Usuarios y Roles
         </a>
-        <a href="{% url 'core:paciente_crear' %}" class="btn btn-outline-dark btn-sm px-3 py-2">
-            <i class="bi bi-person-plus me-1"></i>+ Paciente Simulado
+        <a href="{% url 'core:paciente_crear' %}" class="btn btn-soft-primary">
+            <i class="bi bi-person-plus"></i>Paciente Simulado
         </a>
-        <a href="{% url 'dispensacion:receta_crear' %}" class="btn btn-cesfam btn-sm px-3 py-2">
-            <i class="bi bi-file-earmark-plus me-1"></i>+ Precargar Receta Simulada
+        <a href="{% url 'dispensacion:receta_crear' %}" class="btn btn-cesfam">
+            <i class="bi bi-file-earmark-plus"></i>Precargar Receta Simulada
         </a>
-        <button type="button" class="btn btn-outline-danger btn-sm px-3 py-2" data-bs-toggle="modal" data-bs-target="#modalReiniciarEscenario">
-            <i class="bi bi-arrow-counterclockwise me-1"></i>Reiniciar Escenario
+        <button type="button" class="btn btn-soft-danger" data-bs-toggle="modal" data-bs-target="#modalReiniciarEscenario">
+            <i class="bi bi-arrow-counterclockwise"></i>Reiniciar Escenario
         </button>
         {% elif user.rol == 'clinico' %}
-        <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-cesfam btn-sm px-3 py-2">
-            <i class="bi bi-heart-pulse me-1"></i>Operar Carros Clínicos / Carro de Paro
+        <a href="{% url 'farmacia:medicamento_list' %}" class="btn btn-surface">
+            <i class="bi bi-search"></i>Consultar Stock en Farmacia
         </a>
-        <a href="{% url 'farmacia:medicamento_list' %}" class="btn btn-outline-dark btn-sm px-3 py-2">
-            <i class="bi bi-search me-1"></i>Consultar Stock en Farmacia
+        <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-cesfam">
+            <i class="bi bi-heart-pulse"></i>Operar Carros Clínicos / Carro de Paro
         </a>
         {% endif %}
     </div>
@@ -52,123 +48,123 @@
 
 <!-- Fila 1: KPIs Principales (Adaptados por Rol: Carros Clínicos para Personal Clínico vs. Farmacia) -->
 {% if user.rol == 'clinico' %}
-<div class="row g-3 mb-4">
-    <div class="col-xl-3 col-md-6">
-        <div class="card kpi-card info p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+<div class="row g-3 mb-3">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card kpi-card info py-2 px-3 h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <div class="kpi-label mb-1">Estado de Carros Clínicos</div>
                     <div class="kpi-value">{{ carros_operativos }} / {{ total_carros }}</div>
                     <div class="small text-success fw-semibold mt-1"><i class="bi bi-shield-check me-1"></i>Carro de Paro y Unidosis Operativos</div>
                 </div>
-                <div class="p-3 rounded-3 bg-light text-danger">
-                    <i class="bi bi-heart-pulse-fill fs-2"></i>
+                <div class="kpi-icon-box rounded-3 bg-light text-danger flex-shrink-0">
+                    <i class="bi bi-heart-pulse-fill"></i>
                 </div>
             </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
-        <div class="card kpi-card warning p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card kpi-card warning py-2 px-3 h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <div class="kpi-label mb-1">Solicitudes de Reposición Pendientes</div>
                     <div class="kpi-value">{{ carros_en_reposicion }}</div>
                     <div class="small text-warning fw-semibold mt-1">Carros esperando reposición de Farmacia</div>
                 </div>
-                <div class="p-3 rounded-3 bg-warning bg-opacity-10 text-warning">
-                    <i class="bi bi-arrow-repeat fs-2"></i>
+                <div class="kpi-icon-box rounded-3 bg-warning bg-opacity-10 text-warning flex-shrink-0">
+                    <i class="bi bi-arrow-repeat"></i>
                 </div>
             </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
-        <div class="card kpi-card danger p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card kpi-card danger py-2 px-3 h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <div class="kpi-label mb-1">Faltantes en Carros Clínicos</div>
                     <div class="kpi-value text-danger">{{ items_faltantes_carros }}</div>
                     <div class="small text-danger fw-semibold mt-1">Ítems bajo dotación estándar en carros</div>
                 </div>
-                <div class="p-3 rounded-3 bg-danger bg-opacity-10 text-danger">
-                    <i class="bi bi-exclamation-triangle-fill fs-2"></i>
+                <div class="kpi-icon-box rounded-3 bg-danger bg-opacity-10 text-danger flex-shrink-0">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
                 </div>
             </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
-        <div class="card kpi-card success p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card kpi-card success py-2 px-3 h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <div class="kpi-label mb-1">Arsenal Farmacológico</div>
                     <div class="kpi-value">{{ total_medicamentos }}</div>
                     <div class="small text-muted mt-1">Medicamentos disponibles para consulta</div>
                 </div>
-                <div class="p-3 rounded-3 bg-success bg-opacity-10 text-success">
-                    <i class="bi bi-capsule-pill fs-2"></i>
+                <div class="kpi-icon-box rounded-3 bg-success bg-opacity-10 text-success flex-shrink-0">
+                    <i class="bi bi-capsule-pill"></i>
                 </div>
             </div>
         </div>
     </div>
 </div>
 {% else %}
-<div class="row g-3 mb-4">
-    <div class="col-xl-3 col-md-6">
-        <div class="card kpi-card info p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+<div class="row g-3 mb-3">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card kpi-card info py-2 px-3 h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <div class="kpi-label mb-1">Dispensaciones Hoy</div>
                     <div class="kpi-value">{{ dispensaciones_hoy }}</div>
                     <div class="small text-success fw-semibold mt-1"><i class="bi bi-check-circle me-1"></i>100% Gratuitas ($0 Copago)</div>
                 </div>
-                <div class="p-3 rounded-3 bg-light text-dark">
-                    <i class="bi bi-clipboard2-pulse fs-2"></i>
+                <div class="kpi-icon-box rounded-3 bg-light text-dark flex-shrink-0">
+                    <i class="bi bi-clipboard2-pulse"></i>
                 </div>
             </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
-        <div class="card kpi-card success p-3 h-100">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card kpi-card success py-2 px-3 h-100">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <div class="min-w-0">
                     <div class="kpi-label mb-1">Arsenal Farmacológico</div>
                     <div class="kpi-value">{{ total_medicamentos }}</div>
                     <div class="small text-muted mt-1">{{ total_pacientes }} pacientes FONASA/PRAIS</div>
                 </div>
-                <div class="p-3 rounded-3 bg-success bg-opacity-10 text-success">
-                    <i class="bi bi-capsule-pill fs-2"></i>
+                <div class="kpi-icon-box rounded-3 bg-success bg-opacity-10 text-success flex-shrink-0">
+                    <i class="bi bi-capsule-pill"></i>
                 </div>
             </div>
         </div>
     </div>
-    <div class="col-xl-3 col-md-6">
+    <div class="col-12 col-sm-6 col-xl-3">
         <a href="{% url 'farmacia:orden_list' %}" class="text-decoration-none d-block h-100 kpi-card-link" title="Ir a Pedidos &amp; CENABAST para gestionar reposición">
-            <div class="card kpi-card warning p-3 h-100">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card kpi-card warning py-2 px-3 h-100">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
                         <div class="kpi-label mb-1">En Quiebre de Stock</div>
                         <div class="kpi-value">{{ medicamentos_en_quiebre }}</div>
                         <div class="small text-warning fw-semibold mt-1">
-                            Bajo stock mínimo ministerial <span class="text-dark">· Reponer →</span>
+                            Bajo stock mínimo ministerial <span class="text-dark text-nowrap">· Reponer →</span>
                         </div>
                     </div>
-                    <div class="p-3 rounded-3 bg-warning bg-opacity-10 text-warning">
-                        <i class="bi bi-exclamation-triangle-fill fs-2"></i>
+                    <div class="kpi-icon-box rounded-3 bg-warning bg-opacity-10 text-warning flex-shrink-0">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
                     </div>
                 </div>
             </div>
         </a>
     </div>
-    <div class="col-xl-3 col-md-6">
+    <div class="col-12 col-sm-6 col-xl-3">
         <a href="{% url 'farmacia:lote_list' %}?alerta=vencido" class="text-decoration-none d-block h-100 kpi-card-link" title="Ir directo a Lotes Vencidos pendientes de baja">
-            <div class="card kpi-card danger p-3 h-100">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
+            <div class="card kpi-card danger py-2 px-3 h-100">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
                         <div class="kpi-label mb-1">Lotes Vencidos (Bloqueados)</div>
                         <div class="kpi-value text-danger">{{ lotes_vencidos }}</div>
-                        <div class="small text-danger fw-semibold mt-1"><i class="bi bi-lock-fill me-1"></i>Bloqueo FEFO <span class="text-dark">· Gestionar →</span></div>
+                        <div class="small text-danger fw-semibold mt-1"><i class="bi bi-lock-fill me-1"></i>Bloqueo FEFO <span class="text-dark text-nowrap">· Gestionar →</span></div>
                     </div>
-                    <div class="p-3 rounded-3 bg-danger bg-opacity-10 text-danger">
-                        <i class="bi bi-shield-x fs-2"></i>
+                    <div class="kpi-icon-box rounded-3 bg-danger bg-opacity-10 text-danger flex-shrink-0">
+                        <i class="bi bi-shield-x"></i>
                     </div>
                 </div>
             </div>
@@ -179,42 +175,42 @@
 
 {% if user.rol != 'clinico' %}
 <!-- Fila 2: Semáforo Visual de Caducidad FEFO (30 / 60 / 90 días) -->
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <a href="{% url 'farmacia:lote_list' %}?alerta=30" class="text-decoration-none d-block kpi-card-link" title="Ver lotes críticos (≤ 30 días)">
-            <div class="card p-3 border-start border-danger border-4">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
+<div class="row g-3 mb-3">
+    <div class="col-12 col-md-4">
+        <a href="{% url 'farmacia:lote_list' %}?alerta=30" class="text-decoration-none d-block h-100 kpi-card-link" title="Ver lotes críticos (≤ 30 días)">
+            <div class="card py-2 px-3 h-100 border-start border-danger border-4">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
                         <span class="badge bg-danger mb-1">🔴 CRÍTICO (≤ 30 DÍAS)</span>
                         <div class="small text-muted">Prioridad de salida inmediata FEFO</div>
                     </div>
-                    <span class="fs-2 fw-bolder text-danger">{{ lotes_por_vencer_30 }}</span>
+                    <span class="fs-3 fw-bolder text-danger flex-shrink-0">{{ lotes_por_vencer_30 }}</span>
                 </div>
             </div>
         </a>
     </div>
-    <div class="col-md-4">
-        <a href="{% url 'farmacia:lote_list' %}?alerta=60" class="text-decoration-none d-block kpi-card-link" title="Ver lotes urgentes (31 a 60 días)">
-            <div class="card p-3 border-start border-warning border-4">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
+    <div class="col-12 col-md-4">
+        <a href="{% url 'farmacia:lote_list' %}?alerta=60" class="text-decoration-none d-block h-100 kpi-card-link" title="Ver lotes urgentes (31 a 60 días)">
+            <div class="card py-2 px-3 h-100 border-start border-warning border-4">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
                         <span class="badge bg-warning text-dark mb-1">🟠 URGENTE (31 A 60 DÍAS)</span>
                         <div class="small text-muted">Rotación programada en mostrador</div>
                     </div>
-                    <span class="fs-2 fw-bolder text-warning">{{ lotes_por_vencer_60 }}</span>
+                    <span class="fs-3 fw-bolder text-warning flex-shrink-0">{{ lotes_por_vencer_60 }}</span>
                 </div>
             </div>
         </a>
     </div>
-    <div class="col-md-4">
-        <a href="{% url 'farmacia:lote_list' %}?alerta=90" class="text-decoration-none d-block kpi-card-link" title="Ver lotes preventivos (61 a 90 días)">
-            <div class="card p-3 border-start border-info border-4">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
+    <div class="col-12 col-md-4">
+        <a href="{% url 'farmacia:lote_list' %}?alerta=90" class="text-decoration-none d-block h-100 kpi-card-link" title="Ver lotes preventivos (61 a 90 días)">
+            <div class="card py-2 px-3 h-100 border-start border-info border-4">
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
                         <span class="badge bg-info text-dark mb-1">🟡 PREVENTIVO (61 A 90 DÍAS)</span>
                         <div class="small text-muted">Vigilancia preventiva de lotes</div>
                     </div>
-                    <span class="fs-2 fw-bolder text-info">{{ lotes_por_vencer_90 }}</span>
+                    <span class="fs-3 fw-bolder text-info flex-shrink-0">{{ lotes_por_vencer_90 }}</span>
                 </div>
             </div>
         </a>
@@ -222,16 +218,16 @@
 </div>
 
 <!-- Fila 3: Priorización FEFO en Tiempo Real y Bitácora (Bitácora solo para Admin y Q.F.) -->
-<div class="row g-4 mb-4">
-    <div class="{% if user.rol == 'admin' or user.rol == 'quimico' %}col-lg-6{% else %}col-lg-12{% endif %}">
+<div class="row g-3 mb-3">
+    <div class="{% if user.rol == 'admin' or user.rol == 'quimico' %}col-12 col-xxl-6{% else %}col-12{% endif %}">
         <div class="card h-100">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-sort-numeric-down text-danger me-2"></i>Lotes con Vencimiento más Próximo (Prioridad de Salida)</span>
-                <a href="{% url 'farmacia:lote_list' %}" class="btn btn-sm btn-outline-dark py-0">Ver Todos</a>
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="min-w-0"><i class="bi bi-sort-numeric-down text-danger me-2"></i>Lotes con Vencimiento más Próximo (Prioridad de Salida)</span>
+                <a href="{% url 'farmacia:lote_list' %}" class="btn btn-sm btn-surface flex-shrink-0">Ver Todos</a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-cesfam mb-0">
+                    <table class="table table-cesfam dashboard-compact-table mb-0">
                         <thead>
                             <tr>
                                 <th>Lote</th>
@@ -251,7 +247,7 @@
                                     </a>
                                 </td>
                                 <td class="small">{{ l.ubicacion.nombre }}</td>
-                                <td class="small fw-semibold">{{ l.fecha_vencimiento|date:"d/m/Y" }} ({{ l.dias_para_vencer }}d)</td>
+                                <td class="small fw-semibold text-nowrap">{{ l.fecha_vencimiento|date:"d/m/Y" }} ({{ l.dias_para_vencer }}d)</td>
                                 <td>
                                     <span class="badge badge-{{ l.alerta_vencimiento }}">{{ l.alerta_vencimiento|upper }}</span>
                                 </td>
@@ -267,15 +263,15 @@
     </div>
 
     {% if user.rol == 'admin' or user.rol == 'quimico' %}
-    <div class="col-lg-6">
+    <div class="col-12 col-xxl-6">
         <div class="card h-100">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-clock-history text-danger me-2"></i>Actividad Reciente en Farmacia (Supervisión)</span>
-                <a href="{% url 'core:auditoria_list' %}" class="btn btn-sm btn-outline-dark py-0">Bitácora Completa</a>
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span class="min-w-0"><i class="bi bi-clock-history text-danger me-2"></i>Actividad Reciente en Farmacia (Supervisión)</span>
+                <a href="{% url 'core:auditoria_list' %}" class="btn btn-sm btn-surface flex-shrink-0">Bitácora Completa</a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-cesfam mb-0">
+                    <table class="table table-cesfam dashboard-compact-table mb-0">
                         <thead>
                             <tr>
                                 <th>Hora</th>
@@ -289,8 +285,8 @@
                             {% with aud=item.aud %}
                             <tr class="{% if item.categoria == 'bloqueo' %}table-danger bg-opacity-10{% endif %}">
                                 <td class="small text-muted text-nowrap">{{ aud.timestamp|date:"d/m H:i" }}</td>
-                                <td><strong class="small">{{ aud.usuario_username }}</strong></td>
-                                <td><span class="badge bg-dark" style="font-size: 0.65rem;">{{ aud.rol|upper }}</span></td>
+                                <td class="text-nowrap"><strong class="small">{{ aud.usuario_username }}</strong></td>
+                                <td class="text-nowrap"><span class="badge bg-dark" style="font-size: 0.65rem;">{{ aud.rol|upper }}</span></td>
                                 <td class="small">
                                     <div class="d-flex flex-wrap align-items-center gap-1">
                                         {% if item.categoria == 'bloqueo' %}
@@ -311,7 +307,7 @@
                                         <span class="badge bg-secondary" style="font-size: 0.62rem;">&times;{{ item.repeticiones }}</span>
                                         {% endif %}
                                     </div>
-                                    <div class="text-muted" style="font-size: 0.72rem;">{{ aud.entidad_afectada }}</div>
+                                    <div class="text-muted audit-entity-text" style="font-size: 0.72rem;">{{ aud.entidad_afectada }}</div>
                                 </td>
                             </tr>
                             {% endwith %}
@@ -331,7 +327,7 @@
 <div class="card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-clock-history text-danger me-2"></i>Mis Consumos y Solicitudes de Reposición en Carros Clínicos</span>
-        <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-sm btn-outline-dark py-0">Ver Todos los Carros</a>
+        <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-sm btn-surface">Ver Todos los Carros</a>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
@@ -365,13 +361,13 @@
 {% endif %}
 
 <!-- Fila 4: Gráficos Operacionales o Panel de Carros Clínicos para Personal Clínico -->
-<div class="row g-4">
+<div class="row g-3">
     {% if user.rol == 'clinico' %}
-    <div class="col-lg-8">
+    <div class="col-12 col-xl-8">
         <div class="card h-100">
-            <div class="card-header d-flex justify-content-between align-items-center">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span><i class="bi bi-heart-pulse-fill text-danger me-2"></i>Monitoreo de Carros Clínicos (Carro de Paro y Unidosis)</span>
-                <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-sm btn-cesfam py-0">Ir a Carros Clínicos</a>
+                <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-sm btn-cesfam py-0 flex-shrink-0">Ir a Carros Clínicos</a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -390,9 +386,9 @@
                             {% for c in carros_clinicos %}
                             <tr>
                                 <td><strong>{{ c.nombre }}</strong></td>
-                                <td><span class="badge {% if c.tipo == 'paro' %}bg-danger{% else %}bg-primary{% endif %}">{{ c.get_tipo_display }}</span></td>
+                                <td><span class="badge {% if c.tipo == 'paro' %}bg-danger{% elif c.tipo == 'procedimientos' %}bg-info text-dark{% else %}bg-primary{% endif %}">{{ c.get_tipo_display }}</span></td>
                                 <td class="small">{{ c.ubicacion_fisica }}</td>
-                                <td><code>{{ c.numero_precinto|default:"Sin precinto" }}</code></td>
+                                <td>{% if c.requiere_precinto %}<code>{{ c.numero_precinto|default:"Sin precinto" }}</code>{% else %}<span class="text-muted small">No aplica (uso diario)</span>{% endif %}</td>
                                 <td>
                                     <span class="badge {% if c.estado_efectivo == 'completo' %}bg-success{% elif c.estado_efectivo == 'sin_dotacion' %}bg-secondary{% else %}bg-danger{% endif %}">
                                         {{ c.estado_efectivo_display }}
@@ -414,19 +410,19 @@
         </div>
     </div>
     {% else %}
-    <div class="col-lg-8">
-        <div class="card p-3">
+    <div class="col-12 col-xl-7 col-xxl-8">
+        <div class="card p-3 h-100">
             <h6 class="fw-bold mb-3"><i class="bi bi-graph-up text-danger me-2"></i>Curva de Dispensaciones Asistenciales (Últimos 7 Días)</h6>
-            <div style="height: 270px;">
+            <div class="dashboard-chart-wrap">
                 <canvas id="chartDispensaciones"></canvas>
             </div>
         </div>
     </div>
     {% endif %}
-    <div class="col-lg-4">
-        <div class="card p-3">
+    <div class="col-12 col-xl-5 col-xxl-4">
+        <div class="card p-3 h-100">
             <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart-fill text-danger me-2"></i>Stock por Categoría Farmacológica</h6>
-            <div style="height: 270px;">
+            <div class="dashboard-chart-wrap">
                 <canvas id="chartStock"></canvas>
             </div>
         </div>

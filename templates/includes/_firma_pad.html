@@ -1,0 +1,28 @@
+{# Componente reutilizable de Panel de Firma Manuscrita (Mouse / Táctil) #}
+<div class="firma-pad-widget" data-firma-pad {% if requerido %}data-firma-required="1"{% endif %}>
+    <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+        <label class="form-label fw-bold small mb-0 text-dark">
+            <i class="bi bi-pen-fill text-danger me-1"></i>{{ titulo|default:"Firma Manuscrita del Funcionario" }}
+            {% if requerido %}<span class="text-danger">*</span>{% endif %}
+        </label>
+        <button type="button" class="btn btn-sm btn-surface btn-compact-action" data-firma-clear title="Borrar trazo y volver a firmar">
+            <i class="bi bi-eraser"></i>Limpiar
+        </button>
+    </div>
+    <div class="firma-pad-canvas-wrap">
+        <canvas class="firma-pad-canvas" height="{{ altura|default:'130' }}"></canvas>
+        <div class="firma-pad-placeholder">
+            <i class="bi bi-pen me-1"></i>Dibuje su firma aquí con el mouse o el dedo
+        </div>
+        <div class="firma-pad-baseline" aria-hidden="true"></div>
+    </div>
+    <input type="hidden" name="{{ input_name|default:'firma_digital' }}" value="" data-firma-input>
+    <div class="d-flex justify-content-between align-items-center mt-1 gap-2">
+        <span class="small text-muted">
+            {% if firmante %}Firmante: <strong class="text-dark">{{ firmante }}</strong>{% else %}Quedará impresa en el comprobante / documento oficial{% endif %}
+        </span>
+        <span class="small text-danger fw-semibold d-none" data-firma-error>
+            <i class="bi bi-exclamation-circle me-1"></i>Dibuje su firma antes de continuar
+        </span>
+    </div>
+</div>

@@ -1,104 +1,107 @@
 {% extends 'base.html' %}
 {% block title %}{{ carro.nombre }} - Detalle{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-        <div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <h4 class="mb-0 fw-bold">{{ carro.nombre }}</h4>
-                <span class="badge {% if carro.tipo == 'paro' %}bg-danger{% else %}bg-primary{% endif %}">
-                    {{ carro.get_tipo_display }}
-                </span>
-                {% if carro.total_faltantes > 0 %}
-                <span class="badge bg-warning text-dark border border-danger fw-bold">
-                    ⚠ Requiere Reposición ({{ carro.total_faltantes }} faltantes)
-                </span>
-                {% elif carro.estado_efectivo == 'completo' %}
-                <span class="badge bg-success">
-                    <i class="bi bi-shield-lock-fill me-1"></i>Sellado · Completo - Operativo
-                </span>
+<div class="page-header">
+    <div class="page-title-group">
+        <div class="page-title-row">
+            <h1 class="page-title"><i class="bi bi-heart-pulse-fill"></i>{{ carro.nombre }}</h1>
+            <span class="badge {% if carro.tipo == 'paro' %}bg-danger{% elif carro.tipo == 'procedimientos' %}bg-info text-dark{% else %}bg-primary{% endif %}">
+                {{ carro.get_tipo_display }}
+            </span>
+            {% if carro.total_faltantes > 0 %}
+            <span class="badge bg-warning text-dark border border-danger fw-bold">
+                ⚠ Requiere Reposición ({{ carro.total_faltantes }} faltantes)
+            </span>
+            {% elif carro.estado_efectivo == 'completo' %}
+            <span class="badge bg-success">
+                {% if carro.requiere_precinto %}
+                <i class="bi bi-shield-lock-fill me-1"></i>Sellado · Completo - Operativo
                 {% else %}
-                <span class="badge {% if carro.estado_efectivo == 'incompleto' %}bg-danger{% elif carro.estado_efectivo == 'sin_dotacion' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">
-                    {{ carro.estado_efectivo_display }}
-                </span>
+                <i class="bi bi-check-circle-fill me-1"></i>Completo - Operativo
                 {% endif %}
-                {% if carro.precinto_roto %}
-                <span class="badge bg-danger">
-                    <i class="bi bi-unlock-fill me-1"></i>Precinto Roto — Pendiente Resellado
-                </span>
-                {% endif %}
-                {% if tiene_lote_alerta_60 %}
-                <span class="badge bg-warning text-dark"><i class="bi bi-clock-history me-1"></i>Lote por vencer (&le; 60d)</span>
-                {% endif %}
-            </div>
-            <p class="text-muted small mb-0 mt-1">
-                <i class="bi bi-geo-alt-fill text-danger me-1"></i>{{ carro.ubicacion_fisica }} |
+            </span>
+            {% else %}
+            <span class="badge {% if carro.estado_efectivo == 'incompleto' %}bg-danger{% elif carro.estado_efectivo == 'sin_dotacion' %}bg-secondary{% else %}bg-warning text-dark{% endif %}">
+                {{ carro.estado_efectivo_display }}
+            </span>
+            {% endif %}
+            {% if carro.precinto_roto %}
+            <span class="badge bg-danger">
+                <i class="bi bi-unlock-fill me-1"></i>Precinto Roto — Pendiente Resellado
+            </span>
+            {% endif %}
+            {% if tiene_lote_alerta_60 %}
+            <span class="badge bg-warning text-dark"><i class="bi bi-clock-history me-1"></i>Lote por vencer (&le; 60d)</span>
+            {% endif %}
+        </div>
+        <p class="page-subtitle">
+            <i class="bi bi-geo-alt-fill text-danger me-1"></i>{{ carro.ubicacion_fisica }} |
+            {% if carro.requiere_precinto %}
                 {% if carro.precinto_roto %}
                 Precinto anterior: {% if carro.numero_precinto %}<del class="text-muted">{{ carro.numero_precinto }}</del>{% else %}<span class="text-muted">Sin precinto</span>{% endif %}
                 {% else %}
                 Precinto: <strong class="text-dark"><i class="bi bi-lock-fill text-success me-1"></i>{{ carro.numero_precinto|default:"Sin precinto" }}</strong>
                 {% endif %}
                 {% if carro.fecha_ultimo_precinto %}({{ carro.fecha_ultimo_precinto|date:"d/m/Y H:i" }}){% endif %}
-            </p>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
+            {% else %}
+                <span class="text-dark"><i class="bi bi-door-open text-primary me-1"></i>Uso diario en box (sin precinto)</span>
+            {% endif %}
+        </p>
+    </div>
+    <div class="page-actions">
             {% if user.rol == 'admin' or user.rol == 'quimico' %}
-            <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modalAgregarItemCarro">
-                <i class="bi bi-plus-circle me-1"></i>+ Agregar Ítem a Plantilla
+            <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#modalAgregarItemCarro">
+                <i class="bi bi-plus-circle"></i>Agregar Ítem a Dotación
             </button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalEditarCarro">
-                <i class="bi bi-pencil-square me-1"></i>Editar Carro
+            <button type="button" class="btn btn-surface" data-bs-toggle="modal" data-bs-target="#modalEditarCarro">
+                <i class="bi bi-pencil-square"></i>Editar Carro
             </button>
             {% endif %}
             {% if user.rol == 'admin' %}
-            <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalEliminarCarro">
-                <i class="bi bi-trash3 me-1"></i>{% if tiene_historial %}Desactivar{% else %}Eliminar{% endif %}
+            <button type="button" class="btn btn-soft-danger" data-bs-toggle="modal" data-bs-target="#modalEliminarCarro">
+                <i class="bi bi-trash3"></i>{% if tiene_historial %}Desactivar{% else %}Eliminar{% endif %}
             </button>
             {% endif %}
             <!-- Botón Consumo (Personal Clínico, supervisión Q.F. y Administrador Docente) -->
             {% if user.rol == 'admin' or user.rol == 'clinico' or user.rol == 'quimico' %}
-            <button type="button" class="btn btn-warning text-dark fw-bold" data-bs-toggle="modal" data-bs-target="#modalConsumo">
-                <i class="bi bi-lightning-charge-fill me-1"></i>Registrar Consumo Emergencia
+            <button type="button" class="btn btn-warning text-dark" data-bs-toggle="modal" data-bs-target="#modalConsumo">
+                <i class="bi bi-lightning-charge-fill"></i>{% if carro.requiere_precinto %}Registrar Consumo Emergencia{% else %}Registrar Consumo Clínico{% endif %}
             </button>
             {% endif %}
             <!-- Botón Reposición (Técnico en Farmacia, Químico Farmacéutico y Administrador Docente) -->
             {% if user.rol == 'admin' or user.rol == 'tecnico' or user.rol == 'quimico' %}
                 {% if items_faltantes %}
-                <button type="button" class="btn btn-success fw-bold" data-bs-toggle="modal" data-bs-target="#modalReposicion">
-                    <i class="bi bi-arrow-repeat me-1"></i>Reponer y Sellar Carro
+                <button type="button" class="btn btn-dispensar" data-bs-toggle="modal" data-bs-target="#modalReposicion">
+                    <i class="bi bi-arrow-repeat"></i>{% if carro.requiere_precinto %}Reponer y Sellar Carro{% else %}Reponer Stock del Carro{% endif %}
                 </button>
                 {% else %}
                 <span class="d-inline-block" title="Todos los ítems tienen stock completo en el carro">
-                    <button type="button" class="btn btn-outline-success fw-bold" disabled>
-                        <i class="bi bi-check2-circle me-1"></i>Carro Completo
+                    <button type="button" class="btn btn-soft-success" disabled>
+                        <i class="bi bi-check2-circle"></i>Carro Completo
                     </button>
                 </span>
                 {% endif %}
             {% endif %}
-            <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-outline-secondary" title="Volver a Carros Clínicos">
-                <i class="bi bi-arrow-left"></i>
+            <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-surface" title="Volver a Carros Clínicos">
+                <i class="bi bi-arrow-left"></i>Volver
             </a>
         </div>
     </div>
 
-    <!-- Tabla Plantilla Canónica del Carro -->
+    <!-- Tabla Dotación Estándar del Carro -->
     <div class="card shadow-sm border-0 mb-4">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold"><i class="bi bi-clipboard2-pulse text-danger me-2"></i>Plantilla Canónica de Medicamentos e Insumos</h6>
-            <span class="small text-muted">Dotación estandarizada según protocolo ministerial</span>
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h6 class="mb-0 fw-bold"><i class="bi bi-clipboard2-pulse text-danger me-2"></i>Dotación Estándar de Medicamentos e Insumos</h6>
+            <span class="small text-muted">Stock estandarizado del carro según protocolo clínico</span>
         </div>
-        <div class="card-body">
+        <div class="card-body p-0">
             <div class="table-responsive">
-                <table class="table table-cesfam table-hover align-middle">
+                <table class="table table-cesfam table-hover align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Ubicación en Carro</th>
-                            <th>Medicamento / Insumo</th>
-                            <th>Presentación</th>
+                            <th>Medicamento / Ubicación</th>
                             <th class="whitespace-nowrap text-nowrap">Lote / Vencimiento</th>
-                            <th>Requerido</th>
-                            <th>Actual</th>
-                            <th>Faltante</th>
+                            <th class="whitespace-nowrap text-nowrap">Stock (Act. / Req.)</th>
                             <th>Estado</th>
                             {% if user.rol == 'admin' or user.rol == 'quimico' or user.rol == 'tecnico' %}
                             <th class="text-end">Acciones</th>
@@ -109,38 +112,41 @@
                         {% for entry in items_con_lote %}
                         {% with it=entry.item lote=entry.lote_ref dias=entry.dias_vencer %}
                         <tr class="{% if not it.esta_completo %}table-danger{% endif %}">
-                            <td><code>{{ it.ubicacion_en_carro|default:"General" }}</code></td>
                             <td>
-                                <strong>{{ it.medicamento.nombre_generico }}</strong> {{ it.medicamento.concentracion }}
-                                {% if it.medicamento.es_controlado %}
-                                <span class="badge bg-danger ms-1">CONTROLADO</span>
-                                {% endif %}
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <strong>{{ it.medicamento.nombre_generico }}</strong>
+                                    <span class="text-muted small">{{ it.medicamento.concentracion }}</span>
+                                    {% if it.medicamento.es_controlado %}
+                                    <span class="badge bg-danger" style="font-size: 0.65rem;">CONTROLADO</span>
+                                    {% endif %}
+                                </div>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mt-1 small text-muted">
+                                    <code>{{ it.ubicacion_en_carro|default:"General" }}</code>
+                                    <span>· {{ it.medicamento.forma_farmaceutica }}</span>
+                                </div>
                             </td>
-                            <td>{{ it.medicamento.forma_farmaceutica }}</td>
                             <td class="whitespace-nowrap text-nowrap">
                                 {% if lote %}
-                                    <code class="fw-bold">{{ lote.numero_lote }}</code>
-                                    <span class="small text-muted ms-1">{{ lote.fecha_vencimiento|date:"d/m/Y" }}</span>
-                                    {% if dias <= 0 %}
-                                    <span class="badge bg-danger ms-1">Vencido</span>
-                                    {% elif dias <= 30 %}
-                                    <span class="badge bg-danger ms-1">Vence {{ dias }}d</span>
-                                    {% elif dias <= 60 %}
-                                    <span class="badge bg-warning text-dark ms-1">Vence {{ dias }}d</span>
-                                    {% endif %}
+                                    <div><code class="fw-bold">{{ lote.numero_lote }}</code></div>
+                                    <div class="small text-muted d-flex align-items-center gap-1">
+                                        <span>{{ lote.fecha_vencimiento|date:"d/m/Y" }}</span>
+                                        {% if dias <= 0 %}
+                                        <span class="badge bg-danger">Vencido</span>
+                                        {% elif dias <= 30 %}
+                                        <span class="badge bg-danger">{{ dias }}d</span>
+                                        {% elif dias <= 60 %}
+                                        <span class="badge bg-warning text-dark">{{ dias }}d</span>
+                                        {% endif %}
+                                    </div>
                                 {% else %}
                                     <span class="small text-muted">Sin lote asignado</span>
                                 {% endif %}
                             </td>
-                            <td><span class="badge bg-dark">{{ it.cantidad_requerida }}</span></td>
-                            <td class="fw-bold {% if it.esta_completo %}text-success{% else %}text-danger{% endif %}">
-                                {{ it.cantidad_actual }}
-                            </td>
-                            <td>
+                            <td class="whitespace-nowrap text-nowrap">
+                                <span class="fw-bolder fs-6 {% if it.esta_completo %}text-success{% else %}text-danger{% endif %}">{{ it.cantidad_actual }}</span>
+                                <span class="text-muted small">/ {{ it.cantidad_requerida }}</span>
                                 {% if it.faltante > 0 %}
-                                <span class="badge bg-danger">-{{ it.faltante }}</span>
-                                {% else %}
-                                <span class="text-muted">0</span>
+                                <span class="badge bg-danger ms-1">-{{ it.faltante }}</span>
                                 {% endif %}
                             </td>
                             <td class="whitespace-nowrap text-nowrap">
@@ -155,15 +161,15 @@
                                 <div class="d-inline-flex align-items-center gap-1">
                                     {% if user.rol == 'admin' or user.rol == 'tecnico' or user.rol == 'quimico' %}
                                         {% if it.faltante > 0 %}
-                                        <button type="button" class="btn btn-sm btn-success fw-semibold"
+                                        <button type="button" class="btn btn-sm btn-dispensar"
                                                 onclick="abrirReposicionParaItem('{{ it.pk }}')">
-                                            <i class="bi bi-arrow-repeat me-1"></i>Reponer
+                                            <i class="bi bi-arrow-repeat"></i>Reponer
                                         </button>
                                         {% endif %}
                                     {% endif %}
                                     {% if user.rol == 'admin' or user.rol == 'quimico' %}
                                     <button type="button"
-                                            class="btn btn-sm btn-outline-dark btn-editar-item-carro"
+                                            class="btn btn-sm btn-soft-primary btn-editar-item-carro"
                                             title="Editar cantidad requerida / ubicación"
                                             data-bs-toggle="modal"
                                             data-bs-target="#modalEditarItemPlantilla"
@@ -174,8 +180,8 @@
                                         <i class="bi bi-pencil"></i>
                                     </button>
                                     <button type="button"
-                                            class="btn btn-sm btn-outline-danger btn-eliminar-item-carro"
-                                            title="Quitar ítem de la plantilla"
+                                            class="btn btn-sm btn-soft-danger btn-eliminar-item-carro"
+                                            title="Quitar ítem de la dotación"
                                             data-bs-toggle="modal"
                                             data-bs-target="#modalEliminarItemPlantilla"
                                             data-url="{% url 'carros_clinicos:item_plantilla_eliminar' carro.pk it.pk %}"
@@ -192,8 +198,8 @@
                         {% endwith %}
                         {% empty %}
                         <tr>
-                            <td colspan="{% if user.rol == 'admin' or user.rol == 'quimico' or user.rol == 'tecnico' %}9{% else %}8{% endif %}" class="text-center py-4 text-muted">
-                                No hay ítems configurados en la plantilla canónica de este carro.
+                            <td colspan="{% if user.rol == 'admin' or user.rol == 'quimico' or user.rol == 'tecnico' %}5{% else %}4{% endif %}" class="text-center py-4 text-muted">
+                                No hay ítems configurados en la dotación estándar de este carro.
                             </td>
                         </tr>
                         {% endfor %}
@@ -255,7 +261,9 @@
                                     <th>Medicamento</th>
                                     <th>Cant.</th>
                                     <th>Lote FEFO</th>
+                                    {% if carro.requiere_precinto %}
                                     <th>Nuevo Precinto</th>
+                                    {% endif %}
                                 </tr>
                             </thead>
                             <tbody>
@@ -265,10 +273,12 @@
                                     <td><strong>{{ r.item.medicamento.nombre_generico }}</strong></td>
                                     <td><span class="badge bg-success">+{{ r.cantidad_repuesta }}</span></td>
                                     <td><small>{{ r.lote.numero_lote }}</small></td>
+                                    {% if carro.requiere_precinto %}
                                     <td><small class="badge bg-dark">{{ r.nuevo_precinto|default:"—" }}</small></td>
+                                    {% endif %}
                                 </tr>
                                 {% empty %}
-                                <tr><td colspan="5" class="text-center text-muted small py-3">Sin reposiciones recientes.</td></tr>
+                                <tr><td colspan="{% if carro.requiere_precinto %}5{% else %}4{% endif %}" class="text-center text-muted small py-3">Sin reposiciones recientes.</td></tr>
                                 {% endfor %}
                             </tbody>
                         </table>
@@ -277,7 +287,6 @@
             </div>
         </div>
     </div>
-</div>
 
 <!-- Modal Registrar Consumo (Personal Clínico) -->
 <div class="modal fade" id="modalConsumo" tabindex="-1" aria-hidden="true">
@@ -362,21 +371,27 @@
                                 <option value="" disabled hidden data-sin-lote="true">Sin lotes vigentes en Farmacia para este medicamento</option>
                             </select>
                         </div>
-                        <div class="col-md-6">
+                        <div class="{% if carro.requiere_precinto %}col-md-6{% else %}col-12{% endif %}">
                             <label class="form-label fw-bold">Cantidad a Reponer</label>
                             <input type="number" name="cantidad" id="id_repo_cantidad" class="form-control" min="1" required>
                             <div class="form-text" id="ayudaRepoCantidad"></div>
                         </div>
+                        {% if carro.requiere_precinto %}
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Número de Nuevo Precinto de Seguridad</label>
                             <input type="text" name="nuevo_precinto" class="form-control" placeholder="Ej: PREC-2026-9042" required>
                         </div>
+                        {% endif %}
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-success" id="btnConfirmarReposicion">
+                    <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-dispensar" id="btnConfirmarReposicion">
+                        {% if carro.requiere_precinto %}
                         <i class="bi bi-shield-lock-fill me-1"></i>Confirmar Reposición y Precintar
+                        {% else %}
+                        <i class="bi bi-check-circle-fill me-1"></i>Confirmar Reposición de Stock
+                        {% endif %}
                     </button>
                 </div>
             </form>

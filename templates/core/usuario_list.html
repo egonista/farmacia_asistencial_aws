@@ -1,23 +1,21 @@
 {% extends 'base.html' %}
 {% block title %}Gestión de Usuarios y Perfiles{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-    <div>
-        <h4 class="fw-bolder mb-0"><i class="bi bi-people-fill text-danger me-2"></i>Gestión de Usuarios y Perfiles</h4>
-        <p class="text-muted small mb-0 mt-1">
-            Administración del personal, estudiantes por sección/curso y permisos por función asistencial
-        </p>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-people-fill"></i>Gestión de Usuarios y Perfiles</h1>
+        <p class="page-subtitle">Administración del personal, estudiantes por sección/curso y permisos por función asistencial</p>
     </div>
     {% if user.rol == 'admin' %}
-    <div class="page-header-actions">
-        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalGestionarSecciones">
-            <i class="bi bi-collection me-1"></i>Gestionar Secciones
+    <div class="page-actions">
+        <button type="button" class="btn btn-surface" data-bs-toggle="modal" data-bs-target="#modalGestionarSecciones">
+            <i class="bi bi-collection"></i>Gestionar Secciones
         </button>
-        <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportarCurso">
-            <i class="bi bi-file-earmark-spreadsheet me-1"></i>Importar Curso (Excel/CSV)
+        <button type="button" class="btn btn-soft-success" data-bs-toggle="modal" data-bs-target="#modalImportarCurso">
+            <i class="bi bi-file-earmark-spreadsheet"></i>Importar Curso (Excel/CSV)
         </button>
-        <button type="button" class="btn btn-cesfam btn-sm" data-bs-toggle="modal" data-bs-target="#modalNuevoUsuario">
-            <i class="bi bi-person-plus-fill me-1"></i>+ Registrar Funcionario
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalNuevoUsuario">
+            <i class="bi bi-person-plus-fill"></i>Registrar Funcionario
         </button>
     </div>
     {% endif %}
@@ -156,16 +154,12 @@
                             <input type="checkbox" class="form-check-input" id="checkAllUsuarios" title="Seleccionar todos los usuarios visibles">
                         </th>
                         {% endif %}
-                        <th>Usuario</th>
-                        <th>Nombre Completo</th>
-                        <th>RUT</th>
-                        <th>Sección / Curso</th>
-                        <th>Teléfono</th>
-                        <th>Correo Institucional</th>
-                        <th>Cargo / Función</th>
-                        <th>PIN Controlados</th>
+                        <th>Funcionario / Estudiante</th>
+                        <th>Sección</th>
+                        <th>Contacto</th>
+                        <th>Cargo / PIN ISP</th>
                         <th>Estado</th>
-                        <th>Acciones</th>
+                        <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -182,9 +176,13 @@
                             {% endif %}
                         </td>
                         {% endif %}
-                        <td><code class="fw-bold">{{ u.username }}</code></td>
-                        <td><strong>{{ u.get_full_name|default:u.username }}</strong></td>
-                        <td class="font-monospace text-nowrap">{{ u.rut }}</td>
+                        <td>
+                            <div class="fw-bold text-dark lh-sm">{{ u.get_full_name|default:u.username }}</div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                <code class="fw-bold small">{{ u.username }}</code>
+                                <span class="font-monospace text-muted small text-nowrap">{{ u.rut }}</span>
+                            </div>
+                        </td>
                         <td>
                             {% if u.seccion %}
                             <span class="badge bg-light text-dark border fw-semibold">{{ u.seccion }}</span>
@@ -192,19 +190,25 @@
                             <span class="text-muted small">Sin sección</span>
                             {% endif %}
                         </td>
-                        <td class="text-nowrap">{{ u.telefono|default:"—" }}</td>
-                        <td class="small">{{ u.email|default:"—" }}</td>
                         <td>
-                            <span class="badge {% if u.rol == 'admin' %}bg-dark{% elif u.rol == 'quimico' %}bg-danger{% elif u.rol == 'clinico' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
-                                {{ u.get_rol_display }}
-                            </span>
+                            <div class="small audit-entity-text">{{ u.email|default:"—" }}</div>
+                            {% if u.telefono %}
+                            <div class="text-muted text-nowrap" style="font-size: 0.74rem;">
+                                <i class="bi bi-telephone me-1"></i>{{ u.telefono }}
+                            </div>
+                            {% endif %}
                         </td>
                         <td>
-                            {% if u.rol == 'quimico' %}
-                            <span class="badge bg-success"><i class="bi bi-shield-check me-1"></i>Habilitado</span>
-                            {% else %}
-                            <span class="badge bg-light text-muted border">No aplica</span>
-                            {% endif %}
+                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                <span class="badge {% if u.rol == 'admin' %}bg-dark{% elif u.rol == 'quimico' %}bg-danger{% elif u.rol == 'clinico' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                                    {{ u.get_rol_display }}
+                                </span>
+                                {% if u.rol == 'quimico' %}
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle" style="font-size: 0.68rem;">
+                                    <i class="bi bi-shield-check me-1"></i>PIN ISP
+                                </span>
+                                {% endif %}
+                            </div>
                         </td>
                         <td>
                             {% if u.is_active %}
@@ -213,16 +217,16 @@
                             <span class="badge bg-danger">Inactivo</span>
                             {% endif %}
                         </td>
-                        <td>
-                            <div class="d-flex gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-primary"
+                        <td class="text-end whitespace-nowrap text-nowrap">
+                            <div class="d-inline-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-soft-primary"
                                         data-bs-toggle="modal"
                                         data-bs-target="#modalEditarUsuario"
                                         onclick="cargarEdicionUsuario('{{ u.pk }}', '{{ u.username|escapejs }}', '{{ u.rut|escapejs }}', '{{ u.first_name|escapejs }}', '{{ u.last_name|escapejs }}', '{{ u.telefono|default:''|escapejs }}', '{{ u.email|default:''|escapejs }}', '{{ u.seccion|default:''|escapejs }}', '{{ u.rol|escapejs }}', '{% if u.is_active %}activo{% else %}inactivo{% endif %}', {% if u.pk == user.pk %}true{% else %}false{% endif %})"
                                         title="Editar datos, sección, estado y contraseña">
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
-                                <a href="{% url 'core:simular_rol' u.rol %}" class="btn btn-sm btn-outline-dark" title="Cambiar a este perfil">
+                                <a href="{% url 'core:simular_rol' u.rol %}" class="btn btn-sm btn-surface" title="Cambiar a este perfil">
                                     <i class="bi bi-box-arrow-in-right"></i>
                                 </a>
                                 {% if user.rol == 'admin' and u.pk != user.pk %}
@@ -234,7 +238,7 @@
                                     {% csrf_token %}
                                     <input type="hidden" name="accion_post" value="toggle_estado">
                                     <input type="hidden" name="usuario_id" value="{{ u.pk }}">
-                                    <button type="submit" class="btn btn-sm {% if u.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" title="Activar o desactivar cuenta">
+                                    <button type="submit" class="btn btn-sm {% if u.is_active %}btn-soft-danger{% else %}btn-soft-success{% endif %}" title="Activar o desactivar cuenta">
                                         <i class="bi {% if u.is_active %}bi-person-slash{% else %}bi-person-check{% endif %}"></i>
                                     </button>
                                 </form>
@@ -244,7 +248,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="{% if user.rol == 'admin' %}11{% else %}10{% endif %}" class="text-center py-4 text-muted">
+                        <td colspan="{% if user.rol == 'admin' %}7{% else %}6{% endif %}" class="text-center py-4 text-muted">
                             <i class="bi bi-search fs-4 d-block mb-1"></i>
                             No se encontraron cuentas con los filtros seleccionados.
                         </td>

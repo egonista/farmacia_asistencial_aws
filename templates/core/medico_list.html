@@ -1,0 +1,256 @@
+{% extends 'base.html' %}
+{% block title %}Médicos Prescriptores{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-heart-pulse"></i>Médicos Prescriptores</h1>
+        <p class="page-subtitle">
+            {% if user.rol == 'admin' %}
+            Padrón de médicos habilitados (Registro SIS) disponibles para prescripciones y recetas físicas del taller
+            {% else %}
+            Consulta de médicos prescriptores habilitados para verificación de RUT, especialidad y Registro SIS
+            {% endif %}
+        </p>
+    </div>
+    {% if user.rol == 'admin' %}
+    <div class="page-actions">
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalNuevoMedico">
+            <i class="bi bi-plus-circle"></i>Nuevo Médico
+        </button>
+    </div>
+    {% endif %}
+</div>
+
+    <!-- Pestañas contextuales del módulo Pacientes, GES y Médicos -->
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link text-muted fw-semibold" href="{% url 'core:paciente_list' %}">
+                <i class="bi bi-people me-1"></i>Pacientes
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link text-muted fw-semibold" href="{% url 'ges:inscripcion_list' %}">
+                <i class="bi bi-shield-check me-1"></i>Cuotas GES
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link active fw-bold text-dark" href="{% url 'core:medico_list' %}">
+                <i class="bi bi-heart-pulse text-danger me-1"></i>Médicos Prescriptores
+            </a>
+        </li>
+    </ul>
+
+    <div class="card">
+        <div class="card-body">
+            <form method="get" class="row g-2 mb-3 align-items-center" data-live-filter="#liveResultsMedicos" data-live-debounce="300">
+                <div class="col-md-6">
+                    <div class="input-group">
+                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" name="q" class="form-control" placeholder="Buscar por nombre, RUT, especialidad o Registro SIS..." value="{{ query }}" autocomplete="off">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select name="estado" class="form-select">
+                        <option value="">Todos los estados</option>
+                        <option value="habilitado" {% if estado_filtro == 'habilitado' %}selected{% endif %}>Habilitados</option>
+                        <option value="inhabilitado" {% if estado_filtro == 'inhabilitado' %}selected{% endif %}>Inhabilitados</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <a href="{% url 'core:medico_list' %}" data-live-filter-clear
+                       class="btn btn-surface btn-sm {% if not query and not estado_filtro %}d-none{% endif %}" title="Limpiar filtros">
+                        <i class="bi bi-x-lg me-1"></i>Limpiar
+                    </a>
+                </div>
+            </form>
+
+            <div id="liveResultsMedicos">
+                <div class="table-responsive">
+                    <table class="table table-cesfam align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Médico Prescriptor / RUT</th>
+                                <th>Especialidad</th>
+                                <th>Registro SIS</th>
+                                <th>Estado</th>
+                                {% if user.rol == 'admin' %}
+                                <th class="text-end">Acciones</th>
+                                {% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for m in medicos %}
+                        <tr class="{% if not m.habilitado %}table-secondary text-muted{% endif %}">
+                            <td>
+                                <div class="fw-bold text-dark">Dr(a). {{ m.apellido_paterno }} {{ m.apellido_materno }}, {{ m.nombres }}</div>
+                                <code class="small">{{ m.rut }}</code>
+                            </td>
+                            <td class="small">{{ m.especialidad|default:"Medicina General" }}</td>
+                            <td class="whitespace-nowrap text-nowrap">
+                                <span class="badge bg-light text-dark border font-monospace">{{ m.registro_sis }}</span>
+                            </td>
+                            <td class="whitespace-nowrap text-nowrap">
+                                {% if m.habilitado %}
+                                <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Habilitado</span>
+                                {% else %}
+                                <span class="badge bg-danger"><i class="bi bi-slash-circle me-1"></i>Inhabilitado</span>
+                                {% endif %}
+                            </td>
+                            {% if user.rol == 'admin' %}
+                            <td class="text-end whitespace-nowrap text-nowrap">
+                                <div class="d-inline-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-soft-primary"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#modalEditarMedico"
+                                            onclick="cargarEdicionMedico('{{ m.pk }}', '{{ m.rut|escapejs }}', '{{ m.nombres|escapejs }}', '{{ m.apellido_paterno|escapejs }}', '{{ m.apellido_materno|escapejs }}', '{{ m.especialidad|default:''|escapejs }}', '{{ m.registro_sis|escapejs }}', {% if m.habilitado %}true{% else %}false{% endif %})"
+                                            title="Editar médico prescriptor">
+                                        <i class="bi bi-pencil-square"></i>Editar
+                                    </button>
+                                    <form method="post" class="m-0"
+                                          data-confirm="{% if m.habilitado %}¿Inhabilitar a Dr(a). {{ m.nombre_completo }}? No podrá seleccionarse en nuevas recetas hasta rehabilitarlo.{% else %}¿Habilitar nuevamente a Dr(a). {{ m.nombre_completo }} para prescribir recetas?{% endif %}"
+                                          data-confirm-title="{% if m.habilitado %}Inhabilitar médico prescriptor{% else %}Habilitar médico prescriptor{% endif %}"
+                                          data-confirm-btn="{% if m.habilitado %}Sí, inhabilitar{% else %}Sí, habilitar{% endif %}"
+                                          data-confirm-variant="{% if m.habilitado %}danger{% else %}success{% endif %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="accion" value="toggle_habilitado">
+                                        <input type="hidden" name="medico_id" value="{{ m.pk }}">
+                                        <button type="submit" class="btn btn-sm {% if m.habilitado %}btn-soft-danger{% else %}btn-soft-success{% endif %}"
+                                                title="{% if m.habilitado %}Inhabilitar médico{% else %}Habilitar médico{% endif %}">
+                                            <i class="bi {% if m.habilitado %}bi-person-slash{% else %}bi-person-check{% endif %}"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                            {% endif %}
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="{% if user.rol == 'admin' %}5{% else %}4{% endif %}" class="text-center text-muted py-4">
+                                No se encontraron médicos prescriptores{% if query %} para "{{ query }}"{% endif %}.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% if user.rol == 'admin' %}
+<!-- Modal Crear Médico Prescriptor -->
+<div class="modal fade" id="modalNuevoMedico" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-heart-pulse text-danger me-2"></i>Registrar Médico Prescriptor</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="crear">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">RUT <span class="text-danger">*</span></label>
+                            <input type="text" name="rut" class="form-control" data-validate-rut placeholder="Ej: 15.234.567-8" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Registro SIS <span class="text-danger">*</span></label>
+                            <input type="text" name="registro_sis" class="form-control" placeholder="Ej: MED-61099" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Especialidad</label>
+                            <input type="text" name="especialidad" class="form-control" placeholder="Ej: Medicina Familiar">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Nombres <span class="text-danger">*</span></label>
+                            <input type="text" name="nombres" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Apellido Paterno <span class="text-danger">*</span></label>
+                            <input type="text" name="apellido_paterno" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Apellido Materno</label>
+                            <input type="text" name="apellido_materno" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam"><i class="bi bi-check-lg me-1"></i>Guardar Médico</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Editar Médico Prescriptor -->
+<div class="modal fade" id="modalEditarMedico" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-pencil-square text-danger me-2"></i>Editar Médico Prescriptor</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="editar">
+                <input type="hidden" name="medico_id" id="editMedicoId">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">RUT <span class="text-danger">*</span></label>
+                            <input type="text" name="rut" id="editMedicoRut" class="form-control" data-validate-rut required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Registro SIS <span class="text-danger">*</span></label>
+                            <input type="text" name="registro_sis" id="editMedicoSis" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Especialidad</label>
+                            <input type="text" name="especialidad" id="editMedicoEsp" class="form-control">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Nombres <span class="text-danger">*</span></label>
+                            <input type="text" name="nombres" id="editMedicoNombres" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Apellido Paterno <span class="text-danger">*</span></label>
+                            <input type="text" name="apellido_paterno" id="editMedicoPat" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold small">Apellido Materno</label>
+                            <input type="text" name="apellido_materno" id="editMedicoMat" class="form-control">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="habilitado" value="1" id="editMedicoHabilitado">
+                                <label class="form-check-label small fw-semibold" for="editMedicoHabilitado">Habilitado para prescribir recetas</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam"><i class="bi bi-save me-1"></i>Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+function cargarEdicionMedico(id, rut, nombres, pat, mat, esp, sis, hab) {
+    document.getElementById('editMedicoId').value = id;
+    document.getElementById('editMedicoRut').value = rut;
+    document.getElementById('editMedicoNombres').value = nombres;
+    document.getElementById('editMedicoPat').value = pat;
+    document.getElementById('editMedicoMat').value = mat;
+    document.getElementById('editMedicoEsp').value = esp;
+    document.getElementById('editMedicoSis').value = sis;
+    document.getElementById('editMedicoHabilitado').checked = Boolean(hab);
+}
+</script>
+{% endif %}
+{% endblock %}

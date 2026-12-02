@@ -1,20 +1,19 @@
 {% extends 'base.html' %}
 {% block title %}Movimientos y Traspasos de Stock{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-0"><i class="bi bi-arrow-left-right text-danger me-2"></i>Traspasos Bodega & Movimientos de Stock</h4>
-            <p class="text-muted small mb-0 mt-1">Trazabilidad Kardex de ingresos, egresos por dispensación, carros clínicos y traspasos Bodega → Vitrina</p>
-        </div>
-        {% if user.rol == 'admin' or user.rol == 'tecnico' or user.rol == 'quimico' %}
-        <div class="page-header-actions">
-            <a href="{% url 'farmacia:traspaso' %}" class="btn btn-cesfam btn-sm">
-                <i class="bi bi-arrow-repeat me-1"></i>+ Nuevo Traspaso
-            </a>
-        </div>
-        {% endif %}
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-arrow-left-right"></i>Traspasos Bodega &amp; Movimientos de Stock</h1>
+        <p class="page-subtitle">Trazabilidad Kardex de ingresos, egresos por dispensación, carros clínicos y traspasos Bodega → Vitrina</p>
     </div>
+    {% if user.rol == 'admin' or user.rol == 'tecnico' or user.rol == 'quimico' %}
+    <div class="page-actions">
+        <a href="{% url 'farmacia:traspaso' %}" class="btn btn-cesfam">
+            <i class="bi bi-arrow-repeat"></i>Nuevo Traspaso
+        </a>
+    </div>
+    {% endif %}
+</div>
 
     <ul class="nav nav-tabs mb-3">
         <li class="nav-item">
@@ -59,5 +58,4 @@
             </div>
         </div>
     </div>
-</div>
 {% endblock %}

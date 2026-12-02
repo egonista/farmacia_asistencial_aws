@@ -20,7 +20,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Count, Sum, Q
+from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
@@ -112,18 +112,16 @@ def login_view(request):
 def simular_rol(request, rol_key):
     """
     Selector rápido de 1-Clic para alternar entre los 4 perfiles sanitarios durante la simulación.
-    Cuando DEBUG=True (modo presentación local) o MODO_SIMULACION_DOCENTE=True, permite cambiar
-    libremente desde cualquiera de los 4 usuarios sin cerrar sesión.
-    Cuando DEBUG=False y MODO_SIMULACION_DOCENTE=False, exige que el usuario real autenticado
-    sea Administrador (403 en otro caso).
+    Exige siempre sesión autenticada (nunca permite acceso anónimo directo).
+    - Por defecto (MODO_SIMULACION_DOCENTE=False): solo el Administrador real autenticado puede
+      alternar entre roles y volver a Administrador (403 al resto).
+    - Si MODO_SIMULACION_DOCENTE=True en .env: permite cambiar entre roles a usuarios autenticados.
     """
-    modo_libre = bool(
-        getattr(settings, 'DEBUG', False)
-        or getattr(settings, 'MODO_SIMULACION_DOCENTE', False)
-    )
+    if not request.user.is_authenticated:
+        return redirect('core:login')
+
+    modo_libre = bool(getattr(settings, 'MODO_SIMULACION_DOCENTE', False))
     if not modo_libre:
-        if not request.user.is_authenticated:
-            return redirect('core:login')
         es_admin_real = bool(
             request.user.rol == Usuario.Rol.ADMINISTRADOR
             or request.session.get('is_real_admin') is True
@@ -662,6 +660,353 @@ def api_validar_rut(request):
     })
 
 
+_AUDITORIA_ETIQUETAS = {
+    'cantidad': 'Cantidad',
+    'cantidad_solicitada': 'Cantidad solicitada',
+    'cantidad_traspasada': 'Cantidad traspasada',
+    'saldo': 'Saldo en libro',
+    'motivo': 'Motivo',
+    'paciente': 'Paciente',
+    'medico': 'Médico prescriptor',
+    'tipo': 'Tipo',
+    'prevision': 'Previsión',
+    'cronico': 'Paciente crónico',
+    'activo': 'Estado',
+    'eliminado': 'Eliminado',
+    'tercero_autorizado': 'Retiro por tercero',
+    'rol': 'Rol',
+    'rol_actual': 'Rol actual',
+    'rol_nuevo': 'Nuevo rol',
+    'roles_autorizados': 'Roles autorizados',
+    'escenario_activo': 'Escenario activo',
+    'incidencias_aplicadas': 'Incidencias cargadas',
+    'ubicacion': 'Ubicación',
+    'lote': 'Lote',
+    'lote_sugerido_fefo': 'Lote sugerido (FEFO)',
+    'estado': 'Estado',
+    'estado_carro': 'Estado del carro',
+    'estado_actual': 'Estado actual',
+    'precinto': 'N° de precinto',
+    'guia_despacho': 'Guía de despacho',
+    'proveedor': 'Proveedor',
+    'aprobador_qf': 'Aprobado por Q.F.',
+    'visacion_qf': 'Visación Q.F.',
+    'formato': 'Formato',
+    'bytes': 'Tamaño del archivo',
+    'ruta': 'Ruta consultada',
+    'metodo': 'Operación HTTP',
+    'username': 'Usuario',
+    'rut': 'RUT',
+    'nombre': 'Nombre',
+    'patologia': 'Patología GES',
+    'medicamento': 'Medicamento',
+    'medicamento_eliminado': 'Medicamento retirado',
+    'variacion': 'Variación de stock',
+    'modo': 'Modalidad',
+    'codigo': 'Código',
+    'stock_minimo': 'Stock mínimo',
+    'fecha_vencimiento': 'Fecha de vencimiento',
+    'observaciones': 'Observaciones',
+    'numero_orden': 'N° de orden',
+    'items': 'Ítems registrados',
+    'items_sugeridos': 'Ítems sugeridos',
+    'lotes_ingresados': 'Lotes ingresados',
+    'con_historial': 'Con historial previo',
+}
+
+_AUDITORIA_VALORES = {
+    'admin': 'Administrador',
+    'quimico': 'Químico Farmacéutico',
+    'tecnico': 'Técnico en Farmacia',
+    'clinico': 'Personal Clínico',
+    'retenida': 'Receta Retenida',
+    'cheque': 'Receta Cheque',
+    'simple': 'Receta Simple',
+    'cronica': 'Receta Crónica',
+    'fonasa_a': 'FONASA Tramo A',
+    'fonasa_b': 'FONASA Tramo B',
+    'fonasa_c': 'FONASA Tramo C',
+    'fonasa_d': 'FONASA Tramo D',
+    'prais': 'PRAIS',
+    'pendiente': 'Pendiente',
+    'enviada': 'Aprobada Q.F.',
+    'recepcionada': 'Recepcionada en Bodega',
+    'anulada': 'Anulada',
+    'paro': 'Carro de Paro',
+    'unidosis': 'Carro Unidosis',
+    'procedimientos': 'Carro de Procedimientos / Curaciones',
+    'cenabast': 'Remesa CENABAST',
+    'urgencia': 'Pedido Urgente',
+    'convenio': 'Adquisición Directa',
+}
+
+
+def _formatear_valor_auditoria(clave, valor):
+    """Convierte un valor técnico de auditoría en texto legible para docentes."""
+    if valor is None or valor == '':
+        return 'No especificado'
+    if isinstance(valor, bool):
+        if clave == 'activo':
+            return 'Activa' if valor else 'Inactiva'
+        return 'Sí' if valor else 'No'
+    if clave == 'bytes' and isinstance(valor, (int, float)):
+        if valor >= 1024:
+            return f'{valor / 1024:.1f} KB'
+        return f'{int(valor)} bytes'
+    if isinstance(valor, list):
+        if not valor:
+            return 'Ninguno'
+        if clave == 'roles_autorizados':
+            return ', '.join(_AUDITORIA_VALORES.get(str(v), str(v)) for v in valor)
+        return valor
+    if isinstance(valor, dict):
+        return ', '.join(
+            f"{_AUDITORIA_ETIQUETAS.get(k, k.replace('_', ' ').capitalize())}: {v}"
+            for k, v in valor.items()
+        )
+    s = str(valor)
+    return _AUDITORIA_VALORES.get(s, s)
+
+
+def _formatear_detalle_auditoria(reg):
+    """Construye una estructura amigable (cambios, datos y listas) sin mostrar JSON crudo."""
+    prev = reg.valores_anteriores if isinstance(reg.valores_anteriores, dict) else {}
+    curr = reg.valores_nuevos if isinstance(reg.valores_nuevos, dict) else {}
+
+    cambios = []
+    datos = []
+    listas = []
+    claves_procesadas = set()
+
+    # 1. Claves presentes en ambos estados (Antes -> Después)
+    for k in prev:
+        if k in curr:
+            claves_procesadas.add(k)
+            etiqueta = _AUDITORIA_ETIQUETAS.get(k, k.replace('_', ' ').capitalize())
+            v_ant = _formatear_valor_auditoria(k, prev[k])
+            v_nue = _formatear_valor_auditoria(k, curr[k])
+            if str(prev[k]) != str(curr[k]):
+                cambios.append({'etiqueta': etiqueta, 'antes': v_ant, 'despues': v_nue})
+            else:
+                datos.append({'etiqueta': etiqueta, 'valor': f'{v_nue} (sin variación)'})
+
+    # 2. Claves solo en valores_anteriores (registros retirados / estado previo)
+    for k, v in prev.items():
+        if k in claves_procesadas:
+            continue
+        etiqueta = _AUDITORIA_ETIQUETAS.get(k, k.replace('_', ' ').capitalize())
+        val_fmt = _formatear_valor_auditoria(k, v)
+        if isinstance(val_fmt, list):
+            listas.append({'etiqueta': f'{etiqueta} (anterior)', 'items': val_fmt})
+        else:
+            datos.append({'etiqueta': f'{etiqueta} anterior', 'valor': val_fmt})
+
+    # 3. Claves nuevas o informativas en valores_nuevos
+    for k, v in curr.items():
+        if k in claves_procesadas:
+            continue
+        etiqueta = _AUDITORIA_ETIQUETAS.get(k, k.replace('_', ' ').capitalize())
+        val_fmt = _formatear_valor_auditoria(k, v)
+        if isinstance(val_fmt, list):
+            listas.append({'etiqueta': etiqueta, 'items': val_fmt})
+        else:
+            datos.append({'etiqueta': etiqueta, 'valor': val_fmt})
+
+    return {
+        'cambios': cambios,
+        'datos': datos,
+        'listas': listas,
+        'tiene_contenido': bool(cambios or datos or listas),
+    }
+
+
+@rol_requerido(
+    'admin', 'quimico',
+    motivo='El padrón de Médicos Prescriptores solo puede ser consultado por el Administrador o el Químico Farmacéutico.'
+)
+def medico_list(request):
+    """Padrón de Médicos Prescriptores (Admin: gestiona CRUD; Q.F.: solo consulta y verificación SIS)."""
+    if request.method == 'POST':
+        if request.user.rol != Usuario.Rol.ADMINISTRADOR:
+            return denegar_acceso(
+                request,
+                motivo='Solo el Administrador (Docente) está autorizado para registrar o modificar Médicos Prescriptores.',
+                roles_autorizados=('admin',)
+            )
+        accion = request.POST.get('accion', '').strip()
+        try:
+            if accion == 'crear':
+                rut_raw = request.POST.get('rut', '').strip()
+                nombres = request.POST.get('nombres', '').strip()
+                ap_pat = request.POST.get('apellido_paterno', '').strip()
+                ap_mat = request.POST.get('apellido_materno', '').strip()
+                especialidad = request.POST.get('especialidad', '').strip()
+                sis = request.POST.get('registro_sis', '').strip().upper()
+
+                if not rut_raw or not nombres or not ap_pat or not sis:
+                    raise ValueError('Complete RUT, nombres, apellido paterno y Registro SIS.')
+                if not validar_rut(rut_raw):
+                    raise ValueError('El RUT ingresado no es válido (verifique dígito verificador).')
+                rut_fmt = formatear_rut(rut_raw)
+                if MedicoPrescriptor.objects.filter(rut__iexact=rut_fmt).exists():
+                    raise ValueError(f'Ya existe un médico registrado con RUT {rut_fmt}.')
+                if MedicoPrescriptor.objects.filter(registro_sis__iexact=sis).exists():
+                    raise ValueError(f'Ya existe un médico registrado con Registro SIS {sis}.')
+
+                med = MedicoPrescriptor.objects.create(
+                    rut=rut_fmt,
+                    nombres=nombres,
+                    apellido_paterno=ap_pat,
+                    apellido_materno=ap_mat,
+                    especialidad=especialidad,
+                    registro_sis=sis,
+                    habilitado=True,
+                )
+                registrar_auditoria(
+                    request.user,
+                    'Registro de Médico Prescriptor',
+                    f'Dr(a). {med.nombre_completo} ({med.rut})',
+                    valores_nuevos={'rut': med.rut, 'registro_sis': med.registro_sis, 'especialidad': med.especialidad or 'Medicina General'}
+                )
+                messages.success(request, f'Médico Dr(a). {med.nombre_completo} registrado correctamente.')
+
+            elif accion == 'editar':
+                med = get_object_or_404(MedicoPrescriptor, pk=request.POST.get('medico_id'))
+                rut_raw = request.POST.get('rut', '').strip()
+                nombres = request.POST.get('nombres', '').strip()
+                ap_pat = request.POST.get('apellido_paterno', '').strip()
+                ap_mat = request.POST.get('apellido_materno', '').strip()
+                especialidad = request.POST.get('especialidad', '').strip()
+                sis = request.POST.get('registro_sis', '').strip().upper()
+                habilitado = request.POST.get('habilitado') == '1'
+
+                if not rut_raw or not nombres or not ap_pat or not sis:
+                    raise ValueError('Complete RUT, nombres, apellido paterno y Registro SIS.')
+                if not validar_rut(rut_raw):
+                    raise ValueError('El RUT ingresado no es válido.')
+                rut_fmt = formatear_rut(rut_raw)
+                if MedicoPrescriptor.objects.filter(rut__iexact=rut_fmt).exclude(pk=med.pk).exists():
+                    raise ValueError(f'Ya existe otro médico con RUT {rut_fmt}.')
+                if MedicoPrescriptor.objects.filter(registro_sis__iexact=sis).exclude(pk=med.pk).exists():
+                    raise ValueError(f'Ya existe otro médico con Registro SIS {sis}.')
+
+                ant = {'registro_sis': med.registro_sis, 'especialidad': med.especialidad, 'habilitado': med.habilitado}
+                med.rut = rut_fmt
+                med.nombres = nombres
+                med.apellido_paterno = ap_pat
+                med.apellido_materno = ap_mat
+                med.especialidad = especialidad
+                med.registro_sis = sis
+                med.habilitado = habilitado
+                med.save()
+
+                registrar_auditoria(
+                    request.user,
+                    'Actualización de Médico Prescriptor',
+                    f'Dr(a). {med.nombre_completo} ({med.rut})',
+                    valores_anteriores=ant,
+                    valores_nuevos={'registro_sis': med.registro_sis, 'especialidad': med.especialidad, 'habilitado': med.habilitado}
+                )
+                messages.success(request, f'Datos de Dr(a). {med.nombre_completo} actualizados.')
+
+            elif accion == 'toggle_habilitado':
+                med = get_object_or_404(MedicoPrescriptor, pk=request.POST.get('medico_id'))
+                estado_ant = med.habilitado
+                med.habilitado = not med.habilitado
+                med.save(update_fields=['habilitado'])
+                registrar_auditoria(
+                    request.user,
+                    'Cambio de habilitación de Médico Prescriptor',
+                    f'Dr(a). {med.nombre_completo} ({med.rut})',
+                    valores_anteriores={'habilitado': estado_ant},
+                    valores_nuevos={'habilitado': med.habilitado}
+                )
+                etiqueta = 'habilitado' if med.habilitado else 'inhabilitado'
+                messages.success(request, f'Dr(a). {med.nombre_completo} ha sido {etiqueta}.')
+        except ValueError as ve:
+            messages.error(request, str(ve))
+        except Exception as e:
+            messages.error(request, f'No fue posible guardar el médico prescriptor: {e}')
+        return redirect('core:medico_list')
+
+    query = request.GET.get('q', '').strip()
+    estado_filtro = request.GET.get('estado', '').strip()
+    medicos = MedicoPrescriptor.objects.all()
+    if query:
+        medicos = medicos.filter(
+            Q(rut__icontains=query)
+            | Q(nombres__icontains=query)
+            | Q(apellido_paterno__icontains=query)
+            | Q(apellido_materno__icontains=query)
+            | Q(especialidad__icontains=query)
+            | Q(registro_sis__icontains=query)
+        )
+    if estado_filtro == 'habilitado':
+        medicos = medicos.filter(habilitado=True)
+    elif estado_filtro == 'inhabilitado':
+        medicos = medicos.filter(habilitado=False)
+
+    return render(request, 'core/medico_list.html', {
+        'medicos': medicos,
+        'query': query,
+        'estado_filtro': estado_filtro,
+    })
+
+
+@require_POST
+@rol_requerido(
+    'admin',
+    motivo='Solo el Administrador (Docente) puede registrar nuevos Médicos Prescriptores.'
+)
+def api_medico_crear(request):
+    """Endpoint AJAX para crear un Médico Prescriptor en vivo sin salir del formulario de receta."""
+    try:
+        payload = json.loads(request.body.decode('utf-8')) if request.content_type == 'application/json' else request.POST
+        rut_raw = str(payload.get('rut', '')).strip()
+        nombres = str(payload.get('nombres', '')).strip()
+        ap_pat = str(payload.get('apellido_paterno', '')).strip()
+        ap_mat = str(payload.get('apellido_materno', '')).strip()
+        especialidad = str(payload.get('especialidad', '')).strip()
+        sis = str(payload.get('registro_sis', '')).strip().upper()
+
+        if not rut_raw or not nombres or not ap_pat or not sis:
+            return JsonResponse({'ok': False, 'error': 'Complete RUT, nombres, apellido paterno y Registro SIS.'}, status=400)
+        if not validar_rut(rut_raw):
+            return JsonResponse({'ok': False, 'error': 'El RUT ingresado no es válido.'}, status=400)
+        rut_fmt = formatear_rut(rut_raw)
+        if MedicoPrescriptor.objects.filter(rut__iexact=rut_fmt).exists():
+            return JsonResponse({'ok': False, 'error': f'Ya existe un médico con RUT {rut_fmt}.'}, status=400)
+        if MedicoPrescriptor.objects.filter(registro_sis__iexact=sis).exists():
+            return JsonResponse({'ok': False, 'error': f'Ya existe un médico con Registro SIS {sis}.'}, status=400)
+
+        med = MedicoPrescriptor.objects.create(
+            rut=rut_fmt,
+            nombres=nombres,
+            apellido_paterno=ap_pat,
+            apellido_materno=ap_mat,
+            especialidad=especialidad,
+            registro_sis=sis,
+            habilitado=True,
+        )
+        registrar_auditoria(
+            request.user,
+            'Registro de Médico Prescriptor',
+            f'Dr(a). {med.nombre_completo} ({med.rut})',
+            valores_nuevos={'rut': med.rut, 'registro_sis': med.registro_sis, 'especialidad': med.especialidad or 'Medicina General'}
+        )
+        return JsonResponse({
+            'ok': True,
+            'medico': {
+                'id': med.pk,
+                'text': str(med),
+                'rut': med.rut,
+                'registro_sis': med.registro_sis,
+            }
+        })
+    except Exception as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
+
+
 @rol_requerido(
     'admin', 'quimico',
     motivo='La bitácora de auditoría inmutable solo puede ser consultada por el Administrador o el Químico Farmacéutico.'
@@ -671,7 +1016,11 @@ def auditoria_list(request):
     rol_filtro = request.GET.get('rol', '').strip()
     q = request.GET.get('q', '').strip()
     fecha_filtro = request.GET.get('fecha', '').strip()
-    registros = _filtrar_auditoria_para_rol(AuditoriaInmutable.objects.all(), request.user.rol)
+    registros = (
+        _filtrar_auditoria_para_rol(AuditoriaInmutable.objects.all(), request.user.rol)
+        .exclude(accion__startswith='POST /')
+        .exclude(accion__startswith='GET /')
+    )
     if request.user.rol == Usuario.Rol.ADMINISTRADOR:
         roles_filtro = Usuario.Rol.choices
     else:
@@ -695,8 +1044,11 @@ def auditoria_list(request):
             registros = registros.filter(timestamp__date=fecha_obj)
         except ValueError:
             fecha_filtro = ''
+    registros_lista = list(registros[:100])
+    for reg in registros_lista:
+        reg.detalle_legible = _formatear_detalle_auditoria(reg)
     return render(request, 'core/auditoria_list.html', {
-        'registros': registros[:100],
+        'registros': registros_lista,
         'rol_filtro': rol_filtro,
         'q': q,
         'fecha_filtro': fecha_filtro,
@@ -1061,6 +1413,9 @@ def usuario_list(request):
                 except ValidationError:
                     messages.error(request, f'El correo institucional "{email_edit}" no tiene un formato válido.')
                     return redirect('core:usuario_list')
+                if Usuario.objects.exclude(pk=u_target.pk).filter(email__iexact=email_edit).exists():
+                    messages.error(request, f'Ya existe otro funcionario registrado con el correo "{email_edit}".')
+                    return redirect('core:usuario_list')
             if nuevo_rol not in dict(Usuario.Rol.choices):
                 messages.error(request, 'El cargo / rol seleccionado no es válido.')
                 return redirect('core:usuario_list')
@@ -1162,17 +1517,20 @@ def usuario_list(request):
         rol_nuevo = request.POST.get('rol', Usuario.Rol.TECNICO_FARMACIA).strip()
         usar_rut_pass = request.POST.get('usar_rut_como_password') == 'on'
 
-        seccion_canonica = ''
-        if seccion_raw:
-            sec_obj = SeccionCurso.objects.filter(nombre__iexact=seccion_raw).first()
-            if sec_obj:
-                seccion_canonica = sec_obj.nombre
+        email_error = None
+        if email:
+            try:
+                validate_email(email)
+            except ValidationError:
+                email_error = f'El correo institucional "{email}" no tiene un formato válido.'
             else:
-                sec_obj = SeccionCurso.objects.create(nombre=seccion_raw, activa=True)
-                seccion_canonica = sec_obj.nombre
+                if Usuario.objects.filter(email__iexact=email).exists():
+                    email_error = f'Ya existe un funcionario registrado con el correo "{email}".'
 
         if not username or not first_name or not last_name:
             messages.error(request, 'Complete los campos obligatorios: Usuario, Nombres y Apellidos.')
+        elif email_error:
+            messages.error(request, email_error)
         elif rol_nuevo not in dict(Usuario.Rol.choices):
             messages.error(request, 'El rol seleccionado no es válido.')
         elif not validar_rut(rut):
@@ -1187,6 +1545,14 @@ def usuario_list(request):
                 messages.error(request, 'Debe ingresar una contraseña inicial o marcar el uso del RUT como contraseña.')
             else:
                 try:
+                    seccion_canonica = ''
+                    if seccion_raw:
+                        sec_obj = SeccionCurso.objects.filter(nombre__iexact=seccion_raw).first()
+                        if sec_obj:
+                            seccion_canonica = sec_obj.nombre
+                        else:
+                            sec_obj = SeccionCurso.objects.create(nombre=seccion_raw, activa=True)
+                            seccion_canonica = sec_obj.nombre
                     nuevo_usr = Usuario.objects.create_user(
                         username=username,
                         password=password_final,
@@ -1565,9 +1931,11 @@ def usuario_importar_curso(request):
         messages.error(request, err)
         return redirect('core:usuario_list')
 
-    ruts_bd = set(Usuario.objects.values_list('rut', flat=True))
-    usernames_en_uso = set(Usuario.objects.values_list('username', flat=True))
+    ruts_bd = {formatear_rut(r) if validar_rut(r) else r for r in Usuario.objects.values_list('rut', flat=True) if r}
+    usernames_en_uso = {u.lower() for u in Usuario.objects.values_list('username', flat=True) if u}
+    emails_bd = {e.strip().lower() for e in Usuario.objects.values_list('email', flat=True) if e and e.strip()}
     ruts_en_archivo = set()
+    emails_en_archivo = set()
 
     errores = []
     registros_validos = []
@@ -1634,6 +2002,14 @@ def usuario_importar_curso(request):
                 validate_email(correo)
             except ValidationError:
                 errores_fila.append(f'correo inválido ("{correo}")')
+            else:
+                correo_low = correo.lower()
+                if correo_low in emails_en_archivo:
+                    errores_fila.append(f'correo duplicado dentro del archivo ("{correo}")')
+                elif correo_low in emails_bd:
+                    errores_fila.append(f'correo ya registrado en el sistema ("{correo}")')
+                else:
+                    emails_en_archivo.add(correo_low)
 
         if len(telefono) > 15:
             errores_fila.append('teléfono supera 15 caracteres')
@@ -1732,14 +2108,31 @@ def usuario_importar_curso(request):
 
 
 def api_health(request):
-    """Endpoint de salud asistencial (CP-04 / CP-11 del Plan de Pruebas QA)."""
-    return JsonResponse({
-        'status': 'HEALTHY',
-        'service': 'CESFAM Farmacia Asistencial APS',
-        'database': 'PostgreSQL 18 (cesfam_farmacia_db)',
-        'fefo_engine': 'ACTIVE',
-        'copago': 0,
-    }, status=200)
+    """Endpoint de salud asistencial con verificación real de conectividad a base de datos."""
+    from django.db import connection
+    try:
+        connection.ensure_connection()
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+            cursor.fetchone()
+        vendor = 'PostgreSQL' if connection.vendor == 'postgresql' else connection.vendor.upper()
+        db_name = str(connection.settings_dict.get('NAME', ''))
+        if connection.vendor == 'sqlite':
+            db_name = os.path.basename(db_name) or 'sqlite3'
+        return JsonResponse({
+            'status': 'HEALTHY',
+            'service': 'CESFAM Farmacia Asistencial APS',
+            'database': f'{vendor} ({db_name})',
+            'db_connected': True,
+            'fefo_engine': 'ACTIVE',
+            'copago': 0,
+        }, status=200)
+    except Exception:
+        return JsonResponse({
+            'status': 'UNHEALTHY',
+            'service': 'CESFAM Farmacia Asistencial APS',
+            'db_connected': False,
+        }, status=503)
 
 
 @rol_requerido(
@@ -2203,10 +2596,12 @@ def escenario_restaurar_recetas(request, pk):
         return redirect('core:escenario_list')
 
     from dispensacion.models import DetalleReceta
+    from ges.models import CuotaGES
 
     escenario = get_object_or_404(EscenarioSimulacion, pk=pk)
     with transaction.atomic():
         receta_ids = list(escenario.recetas.values_list('id', flat=True))
+        CuotaGES.objects.filter(dispensacion__receta_id__in=receta_ids).delete()
         DetalleReceta.objects.filter(receta_id__in=receta_ids).update(cantidad_dispensada=0)
         total_restauradas = Receta.objects.filter(id__in=receta_ids).update(
             estado=Receta.EstadoReceta.PENDIENTE,
@@ -2345,7 +2740,9 @@ def escenario_inyectar_caso(request, pk):
     tipo = request.POST.get('tipo', Receta.TipoReceta.SIMPLE).strip()
     if tipo not in {c[0] for c in Receta.TipoReceta.choices}:
         tipo = Receta.TipoReceta.SIMPLE
-    if medicamento.es_controlado and tipo not in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
+    if medicamento.es_estupefaciente:
+        tipo = Receta.TipoReceta.CHEQUE
+    elif medicamento.es_controlado and tipo not in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
         tipo = Receta.TipoReceta.RETENIDA
     elif not medicamento.es_controlado and tipo in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
         tipo = Receta.TipoReceta.SIMPLE
@@ -2673,7 +3070,9 @@ def api_escenario_crear_receta(request):
     if tipo not in tipos_validos:
         tipo = Receta.TipoReceta.SIMPLE
 
-    if medicamento.es_controlado and tipo not in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
+    if medicamento.es_estupefaciente:
+        tipo = Receta.TipoReceta.CHEQUE
+    elif medicamento.es_controlado and tipo not in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
         tipo = Receta.TipoReceta.RETENIDA
     elif not medicamento.es_controlado and tipo in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
         tipo = Receta.TipoReceta.SIMPLE
@@ -2778,9 +3177,15 @@ def api_escenario_caso_aleatorio(request):
     mes_nac = random.randint(1, 12)
     dia_nac = random.randint(1, 28)
 
-    if medicamento.es_controlado:
+    if medicamento.es_estupefaciente:
+        tipo_rec = Receta.TipoReceta.CHEQUE
+        diagnostico = 'Manejo del dolor severo / estupefaciente controlado D.S. 404'
+        cantidad = 10
+        posologia = 'Según indicación médica estricta (Receta Cheque)'
+        dias_vig = 30
+    elif medicamento.es_controlado:
         tipo_rec = Receta.TipoReceta.RETENIDA
-        diagnostico = 'Trastorno de ansiedad / manejo controlado D.S. 404/405'
+        diagnostico = 'Trastorno de ansiedad / manejo controlado D.S. 405'
         cantidad = 30
         posologia = '1 comprimido en la noche según indicación médica'
         dias_vig = 30

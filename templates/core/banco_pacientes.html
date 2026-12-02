@@ -2,18 +2,14 @@
 {% block title %}Banco de Pacientes — Archivo Docente{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-    <div>
-        <h4 class="fw-bolder mb-0">
-            <i class="bi bi-folder2-open text-danger me-2"></i>Banco de Pacientes (Archivo General)
-        </h4>
-        <p class="text-muted small mb-0">
-            Repositorio completo de casos clínicos del CESFAM: revisa fichas, crea pacientes libres y asígnalos a cualquier escenario
-        </p>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-folder2-open"></i>Banco de Pacientes (Archivo General)</h1>
+        <p class="page-subtitle">Repositorio completo de casos clínicos del CESFAM: revisa fichas, crea pacientes libres y asígnalos a cualquier escenario</p>
     </div>
-    <div class="d-flex gap-2">
-        <button type="button" class="btn btn-cesfam btn-sm px-3 py-2 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalNuevoPacienteLibre">
-            <i class="bi bi-person-plus-fill me-1"></i>+ Nuevo Paciente Libre
+    <div class="page-actions">
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalNuevoPacienteLibre">
+            <i class="bi bi-person-plus-fill"></i>Nuevo Paciente Libre
         </button>
     </div>
 </div>
@@ -142,7 +138,7 @@
                         </td>
                         <td class="text-end text-nowrap">
                             <button type="button"
-                                    class="btn btn-sm btn-outline-dark btn-asignar-escenarios"
+                                    class="btn btn-sm btn-surface btn-asignar-escenarios"
                                     data-bs-toggle="modal"
                                     data-bs-target="#modalAsignarEscenarios"
                                     data-url="{% url 'core:banco_paciente_asignar_escenarios' p.pk %}"

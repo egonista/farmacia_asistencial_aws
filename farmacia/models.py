@@ -75,11 +75,23 @@ class Medicamento(models.Model):
         default=1000,
         verbose_name='Stock máximo'
     )
+    class TipoControl(models.TextChoices):
+        NINGUNO = 'ninguno', 'No controlado (Receta Simple / Crónica)'
+        PSICOTROPICO = 'psicotropico', 'Psicotrópico — D.S. 405 (Exige Receta Retenida)'
+        ESTUPEFACIENTE = 'estupefaciente', 'Estupefaciente — D.S. 404 (Exige Receta Cheque)'
+
     requiere_receta = models.BooleanField(default=True, verbose_name='Requiere receta')
     es_controlado = models.BooleanField(
         default=False,
         verbose_name='Es controlado',
         help_text='Requiere registro en Libro de Controlados (D.S. 404/405)'
+    )
+    tipo_control = models.CharField(
+        max_length=20,
+        choices=TipoControl.choices,
+        default=TipoControl.NINGUNO,
+        verbose_name='Régimen de control (D.S. 404/405)',
+        help_text='Determina si exige Receta Cheque (estupefaciente D.S. 404) o Receta Retenida (psicotrópico D.S. 405)'
     )
     activo = models.BooleanField(default=True, verbose_name='Activo en arsenal')
     fecha_creacion = models.DateTimeField(auto_now_add=True)
@@ -90,8 +102,47 @@ class Medicamento(models.Model):
         verbose_name_plural = 'Medicamentos'
         ordering = ['nombre_generico']
 
+    @classmethod
+    def inferir_tipo_control(cls, nombre_generico):
+        """Infiere D.S. 404 (estupefaciente) vs D.S. 405 (psicotrópico) para compatibilidad con datos heredados."""
+        nombre = (nombre_generico or '').lower()
+        estupefacientes_kw = (
+            'morfina', 'fentanil', 'metadona', 'petidina', 'meperidina',
+            'oxicodona', 'hidromorfona', 'codeina', 'codeína', 'opio', 'remifentanil',
+        )
+        if any(kw in nombre for kw in estupefacientes_kw):
+            return cls.TipoControl.ESTUPEFACIENTE
+        return cls.TipoControl.PSICOTROPICO
+
+    def save(self, *args, **kwargs):
+        if self.codigo:
+            self.codigo = self.codigo.strip().upper()
+        if self.tipo_control in (self.TipoControl.PSICOTROPICO, self.TipoControl.ESTUPEFACIENTE):
+            self.es_controlado = True
+        elif self.es_controlado:
+            self.tipo_control = self.inferir_tipo_control(self.nombre_generico)
+        else:
+            self.tipo_control = self.TipoControl.NINGUNO
+        super().save(*args, **kwargs)
+
+    @property
+    def es_estupefaciente(self):
+        return self.tipo_control == self.TipoControl.ESTUPEFACIENTE
+
+    @property
+    def es_psicotropico(self):
+        return self.tipo_control == self.TipoControl.PSICOTROPICO
+
+    @property
+    def etiqueta_control(self):
+        if self.es_estupefaciente:
+            return 'Estupefaciente (D.S. 404)'
+        if self.es_psicotropico:
+            return 'Psicotrópico (D.S. 405)'
+        return 'No controlado'
+
     def __str__(self):
-        ctrl = ' [CONTROLADO]' if self.es_controlado else ''
+        ctrl = f' [{self.etiqueta_control.upper()}]' if self.es_controlado else ''
         return f'{self.nombre_generico} {self.concentracion} ({self.forma_farmaceutica}){ctrl}'
 
     def _stock_vigente(self, tipo_ubicacion=None):
@@ -228,6 +279,11 @@ class Lote(models.Model):
         verbose_name_plural = 'Lotes'
         ordering = ['fecha_vencimiento']
         unique_together = ['medicamento', 'numero_lote', 'ubicacion']
+
+    def save(self, *args, **kwargs):
+        if self.numero_lote:
+            self.numero_lote = self.numero_lote.strip().upper()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         if self.en_cuarentena:
@@ -402,6 +458,11 @@ class OrdenAbastecimiento(models.Model):
         blank=True,
         related_name='ordenes_aprobadas',
         verbose_name='Visado por Químico Farmacéutico'
+    )
+    firma_qf = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Firma manuscrita Q.F.'
     )
     generada_automaticamente = models.BooleanField(
         default=False,

@@ -1,14 +1,14 @@
 {% extends 'base.html' %}
 {% block title %}Libro de Medicamentos Controlados{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <h4 class="fw-bolder mb-1"><i class="bi bi-journal-bookmark-fill text-danger me-2"></i>Libro Oficial de Medicamentos Controlados</h4>
-        <p class="text-muted small mb-0">Registro oficial foliado de entradas y entregas de psicotrópicos y estupefacientes (D.S. 404/405)</p>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-journal-bookmark-fill"></i>Libro Oficial de Medicamentos Controlados</h1>
+        <p class="page-subtitle">Registro oficial foliado de entradas y entregas de psicotrópicos y estupefacientes (D.S. 404/405)</p>
     </div>
-    <div class="page-header-actions">
-        <button type="button" class="btn btn-cesfam btn-sm" data-bs-toggle="modal" data-bs-target="#modalNuevoControlado">
-            <i class="bi bi-plus-circle me-1"></i>+ Movimiento Manual
+    <div class="page-actions">
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalNuevoControlado">
+            <i class="bi bi-plus-circle"></i>Movimiento Manual
         </button>
     </div>
 </div>
@@ -24,14 +24,10 @@
             <table class="table table-cesfam table-hover align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>N° Folio</th>
-                        <th>Fecha y Hora</th>
+                        <th>Folio / Fecha</th>
                         <th>Tipo</th>
-                        <th>Medicamento Controlado</th>
-                        <th>Lote</th>
-                        <th>Cantidad</th>
-                        <th>Stock Anterior</th>
-                        <th>Stock Restante</th>
+                        <th>Medicamento y Lote</th>
+                        <th>Cant. / Saldos</th>
                         <th>Paciente / Motivo</th>
                         <th>Q.F. Responsable</th>
                     </tr>
@@ -39,37 +35,47 @@
                 <tbody>
                     {% for reg in registros %}
                     <tr>
-                        <td class="whitespace-nowrap text-nowrap"><span class="badge bg-dark">#{{ reg.folio }}</span></td>
-                        <td class="small whitespace-nowrap text-nowrap">{{ reg.fecha_registro|date:"d/m/Y H:i" }}</td>
+                        <td class="whitespace-nowrap text-nowrap">
+                            <span class="badge bg-dark me-1">#{{ reg.folio }}</span>
+                            <div class="small text-muted mt-1">{{ reg.fecha_registro|date:"d/m/Y H:i" }}</div>
+                        </td>
                         <td class="whitespace-nowrap text-nowrap">
                             {% if reg.tipo_movimiento == 'ingreso' %}
                             <span class="badge bg-success">Ingreso</span>
                             {% elif reg.tipo_movimiento == 'egreso' %}
-                            <span class="badge bg-danger">Entrega a Paciente</span>
+                            <span class="badge bg-danger">Entrega Paciente</span>
                             {% elif reg.tipo_movimiento == 'merma' %}
                             <span class="badge bg-warning text-dark">Merma / Baja</span>
                             {% else %}
                             <span class="badge bg-info text-dark">{{ reg.get_tipo_movimiento_display }}</span>
                             {% endif %}
                         </td>
-                        <td><strong>{{ reg.medicamento.nombre_generico }}</strong> {{ reg.medicamento.concentracion }}</td>
-                        <td class="whitespace-nowrap text-nowrap"><code>{{ reg.lote.numero_lote }}</code></td>
-                        <td class="fw-bold whitespace-nowrap text-nowrap">{{ reg.cantidad }}</td>
-                        <td class="whitespace-nowrap text-nowrap">{{ reg.saldo_anterior }}</td>
-                        <td class="fw-bold text-primary whitespace-nowrap text-nowrap">{{ reg.saldo_posterior }}</td>
+                        <td>
+                            <div><strong>{{ reg.medicamento.nombre_generico }}</strong> {{ reg.medicamento.concentracion }}</div>
+                            <div class="small text-muted">Lote: <code>{{ reg.lote.numero_lote }}</code></div>
+                        </td>
+                        <td class="whitespace-nowrap text-nowrap">
+                            <div class="fw-bold text-dark">Cant.: {{ reg.cantidad }}</div>
+                            <div class="small text-muted">Ant.: {{ reg.saldo_anterior }} → <strong class="text-primary">Rest.: {{ reg.saldo_posterior }}</strong></div>
+                        </td>
                         <td>
                             {% if reg.paciente %}
                             <strong>{{ reg.paciente.nombre_completo }}</strong>
-                            {% if reg.receta %}<br><small class="text-muted whitespace-nowrap text-nowrap">Receta {{ reg.receta.numero_receta }}</small>{% endif %}
+                            {% if reg.receta %}<div class="text-muted small">Receta {{ reg.receta.numero_receta }}</div>{% endif %}
                             {% else %}
-                            <span class="text-muted small">{{ reg.observaciones|truncatechars:45|default:"Recepción en bodega" }}</span>
+                            <span class="text-muted small">{{ reg.observaciones|truncatechars:55|default:"Recepción en bodega" }}</span>
                             {% endif %}
                         </td>
-                        <td class="small whitespace-nowrap text-nowrap">{{ reg.quimico_responsable.get_full_name }}</td>
+                        <td class="small">
+                            <div>{{ reg.quimico_responsable.get_full_name }}</div>
+                            {% if reg.firma_qf %}
+                            <img src="{{ reg.firma_qf }}" alt="Firma Q.F." class="firma-mini-thumb">
+                            {% endif %}
+                        </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="10" class="text-center py-4 text-muted">
+                        <td colspan="6" class="text-center py-4 text-muted">
                             No hay movimientos registrados en el Libro de Controlados.
                         </td>
                     </tr>
@@ -146,15 +152,18 @@
                             <textarea name="observaciones" class="form-control" rows="2" placeholder="Indique N° de Receta Cheque, N° de Guía de Despacho o Acta de Baja..."></textarea>
                         </div>
 
-                        <!-- Firma mediante PIN del Químico Farmacéutico -->
+                        <!-- Firma mediante PIN y trazo manuscrito del Químico Farmacéutico -->
                         <div class="col-12">
                             <div class="card bg-light border-danger">
                                 <div class="card-body py-2">
-                                    <label class="form-label text-danger fw-bold mb-1"><i class="bi bi-key-fill me-1"></i>PIN de Autorización del Químico Farmacéutico</label>
-                                    <div class="input-group">
-                                        <input type="password" name="pin_2fa" id="pin_2fa" class="form-control" placeholder="Ingrese su PIN personal de autorización (por defecto: 123456)" required maxlength="10">
-                                        <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
+                                    <div class="mb-3">
+                                        <label class="form-label text-danger fw-bold mb-1"><i class="bi bi-key-fill me-1"></i>PIN de Autorización del Químico Farmacéutico</label>
+                                        <div class="input-group">
+                                            <input type="password" name="pin_2fa" id="pin_2fa" class="form-control" placeholder="Ingrese su PIN personal de autorización (por defecto: 123456)" required maxlength="10">
+                                            <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
+                                        </div>
                                     </div>
+                                    {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Químico Farmacéutico" firmante=user.get_full_name|default:user.username requerido=True altura="115" %}
                                 </div>
                             </div>
                         </div>

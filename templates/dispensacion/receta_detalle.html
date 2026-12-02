@@ -4,37 +4,41 @@
 {% block content %}
 <div class="no-print">
     <!-- Cabecera Operativa -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-0"><i class="bi bi-file-earmark-medical-fill text-danger me-2"></i>Receta Médica {{ receta.numero_receta }}</h4>
-            <p class="text-muted small mb-0">Prescripción asistencial vinculada a {{ receta.paciente.nombre_completo }} (<code>{{ receta.paciente.rut }}</code>)</p>
+    <div class="page-header">
+        <div class="page-title-group">
+            <h1 class="page-title"><i class="bi bi-file-earmark-medical-fill"></i>Receta Médica {{ receta.numero_receta }}</h1>
+            <p class="page-subtitle">Prescripción asistencial vinculada a {{ receta.paciente.nombre_completo }} (<code>{{ receta.paciente.rut }}</code>)</p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a href="{% url 'dispensacion:receta_imprimir' receta.pk %}?autoprint=1" target="_blank" rel="noopener" class="btn btn-dark btn-sm">
-                <i class="bi bi-printer me-1"></i>Imprimir Receta
+        <div class="page-actions">
+            <a href="{% url 'dispensacion:receta_imprimir' receta.pk %}?autoprint=1" target="_blank" rel="noopener" class="btn btn-soft-primary">
+                <i class="bi bi-printer"></i>Imprimir Receta
             </a>
 
             {% if receta.estado == 'pendiente' or receta.estado == 'parcial' %}
                 {% if user.rol == 'admin' %}
-                <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modalAgregarMedReceta">
-                    <i class="bi bi-plus-circle me-1"></i>+ Agregar Medicamento a Receta
+                <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#modalAgregarMedReceta">
+                    <i class="bi bi-plus-circle"></i>Agregar Medicamento a Receta
                 </button>
                 {% endif %}
 
                 {% if user.rol == 'admin' or user.rol == 'quimico' %}
-                <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalAnularReceta">
-                    <i class="bi bi-slash-circle me-1"></i>Anular Receta
+                <button type="button" class="btn btn-soft-danger" data-bs-toggle="modal" data-bs-target="#modalAnularReceta">
+                    <i class="bi bi-slash-circle"></i>Anular Receta
                 </button>
                 {% endif %}
 
                 {% if receta.esta_vigente %}
-                    {% if receta.es_controlada and not receta.autorizada_qf %}
+                    {% if receta.tiene_error_normativo %}
+                    <span class="badge bg-danger d-inline-flex align-items-center px-3 py-2">
+                        <i class="bi bi-exclamation-octagon-fill me-1"></i>Error Normativo (No Dispensable)
+                    </span>
+                    {% elif receta.es_controlada and not receta.autorizada_qf %}
                         {% if user.rol == 'quimico' %}
-                        <button type="button" class="btn btn-danger btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#modalAutorizarDetalleQF">
-                            <i class="bi bi-shield-check me-1"></i>Autorizar / Firmar Q.F.
+                        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalAutorizarDetalleQF">
+                            <i class="bi bi-shield-check"></i>Autorizar / Firmar Q.F.
                         </button>
                         <a href="{% url 'dispensacion:dispensar_receta' receta.pk %}" class="btn btn-dispensar">
-                            <i class="bi bi-hand-index-thumb-fill me-1"></i>Dispensar esta Receta ($0 Copago)
+                            <i class="bi bi-hand-index-thumb-fill"></i>Dispensar esta Receta ($0 Copago)
                         </a>
                         {% else %}
                         <span class="badge bg-warning text-dark border border-danger d-inline-flex align-items-center px-3 py-2">
@@ -64,6 +68,35 @@
             {% endif %}
         </div>
     </div>
+
+    {% if receta.tiene_error_normativo and receta.estado == 'pendiente' or receta.tiene_error_normativo and receta.estado == 'parcial' %}
+    <div class="alert alert-danger border-danger shadow-sm mb-3" role="alert">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <div>
+                <h6 class="fw-bold mb-1">
+                    <i class="bi bi-exclamation-octagon-fill me-1"></i>Receta Inválida — Incumplimiento Normativo (D.S. 404 / D.S. 405)
+                </h6>
+                <ul class="mb-1 small">
+                    {% for err in receta.errores_normativos %}
+                    <li>{{ err }}</li>
+                    {% endfor %}
+                </ul>
+                <div class="small text-dark">
+                    {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                    Esta prescripción no puede ser autorizada ni dispensada. Proceda a <strong>Anular Receta</strong> dejando constancia del motivo normativo.
+                    {% else %}
+                    Esta prescripción no puede ser dispensada en ventanilla. Derive el caso al <strong>Químico Farmacéutico</strong> para su revisión y anulación.
+                    {% endif %}
+                </div>
+            </div>
+            {% if user.rol == 'admin' or user.rol == 'quimico' %}
+            <button type="button" class="btn btn-sm btn-danger text-nowrap" data-bs-toggle="modal" data-bs-target="#modalAnularReceta">
+                <i class="bi bi-slash-circle me-1"></i>Anular por Error Normativo
+            </button>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 
     <div class="row g-4">
         <!-- Columna Izquierda: Antecedentes de la Prescripción -->
@@ -360,8 +393,11 @@
                     <p class="small mb-3">
                         Confirma la revisión y firma técnica de esta receta controlada para habilitar su entrega en ventanilla.
                     </p>
-                    <label class="form-label fw-bold small">PIN del Químico Farmacéutico</label>
-                    <input type="password" name="pin_qf" class="form-control" placeholder="PIN Q.F. (Simulación: 123456)" required autofocus>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">PIN del Químico Farmacéutico</label>
+                        <input type="password" name="pin_qf" class="form-control" placeholder="PIN Q.F. (Simulación: 123456)" required autofocus>
+                    </div>
+                    {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Químico Farmacéutico" firmante=user.get_full_name|default:user.username requerido=True altura="115" %}
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>

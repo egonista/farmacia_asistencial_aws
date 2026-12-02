@@ -178,6 +178,24 @@ def dias_hasta_vencimiento(fecha_vencimiento):
     return (fecha_vencimiento - date.today()).days
 
 
+def limpiar_firma_base64(raw_data, max_len=240000):
+    """
+    Valida y sanitiza una firma manuscrita enviada como Data URL PNG base64.
+    Retorna '' si viene vacía o no cumple formato seguro.
+    """
+    if not raw_data or not isinstance(raw_data, str):
+        return ''
+    data = raw_data.strip()
+    if len(data) > max_len:
+        return ''
+    if not data.startswith('data:image/png;base64,'):
+        return ''
+    b64_part = data[len('data:image/png;base64,'):]
+    if not b64_part or not re.fullmatch(r'[A-Za-z0-9+/=\s]+', b64_part):
+        return ''
+    return data
+
+
 # ============================================================
 # HELPERS DE ESCENARIOS DE SIMULACIÓN Y ROL EFECTIVO
 # ============================================================

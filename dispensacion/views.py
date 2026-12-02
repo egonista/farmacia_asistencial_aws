@@ -6,9 +6,8 @@ priorización por vencimiento (FEFO) y retiro por tercero autorizado.
 from datetime import date, datetime, timedelta
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import models, transaction
-from django.db.models import Q, F
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
@@ -23,7 +22,7 @@ from core.utils import (
     obtener_filtro_escenario,
 )
 from core.decorators import rol_requerido, denegar_acceso
-from farmacia.models import Medicamento, Lote, MovimientoStock
+from farmacia.models import Medicamento, Lote, MovimientoStock, Ubicacion
 from ges.models import InscripcionGES, CanastaGES, CuotaGES
 from controlados.models import LibroControlados
 
@@ -213,19 +212,19 @@ def receta_crear(request):
                 if not items_validos:
                     raise ValueError('Debe incluir al menos un medicamento en la receta.')
 
-                tiene_controlado = any(med_obj.es_controlado for med_obj, _, _, _ in items_validos)
-                if tiene_controlado:
-                    if tipo not in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
-                        tipo = Receta.TipoReceta.RETENIDA
-                    if (f_venc - f_emision).days > 30:
-                        f_venc = f_emision + timedelta(days=30)
-                else:
-                    if tipo in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
-                        tipo = Receta.TipoReceta.SIMPLE
-                        messages.info(
-                            request,
-                            'Los medicamentos indicados no son psicotrópicos ni estupefacientes; la receta fue registrada como Receta Simple.'
-                        )
+                meds_receta = [med_obj for med_obj, _, _, _ in items_validos]
+                errores_norma = Receta.validar_normativa_tipo(
+                    tipo,
+                    meds_receta,
+                    fecha_emision=f_emision,
+                    fecha_vencimiento=f_venc,
+                )
+                permitir_error_docente = (
+                    request.user.rol == 'admin'
+                    and request.POST.get('permitir_error_normativo') == 'on'
+                )
+                if errores_norma and not permitir_error_docente:
+                    raise ValueError(' '.join(errores_norma))
 
                 receta = Receta.objects.create(
                     numero_receta=numero_receta,
@@ -255,20 +254,42 @@ def receta_crear(request):
                         escenario_activo.pacientes.add(paciente)
                         escenario_activo.marcar_actualizado()
 
-                registrar_auditoria(
-                    request.user,
-                    'Registro de Receta Médica',
-                    f'Receta {receta.numero_receta}',
-                    valores_nuevos={'paciente': paciente.rut, 'medico': medico.rut, 'tipo': tipo}
-                )
-                messages.success(request, f'Receta {receta.numero_receta} registrada correctamente.')
+                if errores_norma and permitir_error_docente:
+                    registrar_auditoria(
+                        request.user,
+                        'Registro de Receta con Error Normativo (Caso Evaluación)',
+                        f'Receta {receta.numero_receta}',
+                        valores_nuevos={
+                            'paciente': paciente.rut,
+                            'medico': medico.rut,
+                            'tipo': tipo,
+                            'errores_normativos': errores_norma,
+                        }
+                    )
+                    messages.warning(
+                        request,
+                        f'Receta {receta.numero_receta} registrada en modo evaluación docente con error normativo intencional: '
+                        f'{" ".join(errores_norma)} Su entrega quedará bloqueada en ventanilla hasta que sea detectada y anulada.'
+                    )
+                else:
+                    registrar_auditoria(
+                        request.user,
+                        'Registro de Receta Médica',
+                        f'Receta {receta.numero_receta}',
+                        valores_nuevos={'paciente': paciente.rut, 'medico': medico.rut, 'tipo': tipo}
+                    )
+                    messages.success(request, f'Receta {receta.numero_receta} registrada correctamente.')
                 if request.POST.get('ir_a_dispensar') == '1' and request.user.rol in ('quimico', 'tecnico'):
                     return redirect('dispensacion:dispensar_receta', receta_pk=receta.pk)
                 return redirect('dispensacion:receta_detalle', pk=receta.pk)
         except ValueError as ve:
             messages.error(request, str(ve))
+            if request.POST.get('ir_a_dispensar') == '1':
+                return redirect('dispensacion:dispensar')
         except Exception as e:
             messages.error(request, f'No fue posible registrar la receta: {e}')
+            if request.POST.get('ir_a_dispensar') == '1':
+                return redirect('dispensacion:dispensar')
 
     pacientes = Paciente.objects.filter(activo=True)
     escenario_activo, filtrar_por_escenario, _ = obtener_filtro_escenario(request)
@@ -331,12 +352,8 @@ def receta_detalle(request, pk):
                             dias_tratamiento=dias,
                         )
                         if med.es_controlado:
-                            if receta.tipo not in (Receta.TipoReceta.RETENIDA, Receta.TipoReceta.CHEQUE):
-                                receta.tipo = Receta.TipoReceta.RETENIDA
-                            if (receta.fecha_vencimiento - receta.fecha_emision).days > 30:
-                                receta.fecha_vencimiento = receta.fecha_emision + timedelta(days=30)
                             receta.autorizada_qf = False
-                            receta.save()
+                            receta.save(update_fields=['autorizada_qf'])
                         registrar_auditoria(
                             request.user,
                             'Adición de Medicamento a Receta Médica',
@@ -440,7 +457,17 @@ def receta_imprimir(request, pk):
 def autorizar_receta_qf(request, pk):
     """Autorización / firma técnica del Químico Farmacéutico para habilitar recetas controladas al Técnico."""
     receta = get_object_or_404(Receta.objects.select_for_update(of=('self',)), pk=pk)
-    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER')
+    from django.utils.http import url_has_allowed_host_and_scheme
+    raw_next = (request.POST.get('next') or request.META.get('HTTP_REFERER') or '').strip()
+    next_url = (
+        raw_next
+        if raw_next and url_has_allowed_host_and_scheme(
+            url=raw_next,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        )
+        else None
+    )
 
     if request.method != 'POST':
         return redirect('dispensacion:receta_detalle', pk=receta.pk)
@@ -461,10 +488,30 @@ def autorizar_receta_qf(request, pk):
         messages.error(request, f'La receta {receta.numero_receta} se encuentra vencida y no puede ser autorizada.')
         return redirect(next_url or 'dispensacion:dispensar')
 
+    if receta.tiene_error_normativo:
+        errores_txt = ' '.join(receta.errores_normativos)
+        registrar_auditoria(
+            request.user,
+            'Intento Bloqueado de Autorización Q.F. — Error Normativo de Receta',
+            f'Receta {receta.numero_receta}',
+            valores_nuevos={'tipo': receta.tipo, 'errores': receta.errores_normativos}
+        )
+        messages.error(
+            request,
+            f'No es posible autorizar la receta {receta.numero_receta} por incumplimiento normativo: {errores_txt} '
+            f'Debe anular la receta dejando registro del motivo.'
+        )
+        return redirect('dispensacion:receta_detalle', pk=receta.pk)
+
+    from core.utils import limpiar_firma_base64
+    firma_qf = limpiar_firma_base64(request.POST.get('firma_digital', ''))
+
     receta.autorizada_qf = True
     receta.qf_autorizador = request.user
     receta.fecha_autorizacion_qf = timezone.now()
-    receta.save(update_fields=['autorizada_qf', 'qf_autorizador', 'fecha_autorizacion_qf'])
+    if firma_qf:
+        receta.firma_qf = firma_qf
+    receta.save(update_fields=['autorizada_qf', 'qf_autorizador', 'fecha_autorizacion_qf', 'firma_qf'])
 
     registrar_auditoria(
         request.user,
@@ -663,6 +710,24 @@ def dispensar_receta(request, receta_pk):
         messages.error(request, msg_venc)
         return redirect('dispensacion:receta_detalle', pk=receta.pk)
 
+    # 2b. Bloqueo estricto por error normativo D.S. 404/405 (ej. Estupefaciente en Receta Simple o Retenida)
+    if receta.tiene_error_normativo:
+        errores_txt = ' '.join(receta.errores_normativos)
+        msg_norma = (
+            f'Dispensación bloqueada por error normativo en la receta {receta.numero_receta}: {errores_txt} '
+            f'Esta prescripción es inválida y debe ser anulada dejando constancia del motivo.'
+        )
+        registrar_auditoria(
+            request.user,
+            'Intento Bloqueado de Dispensación — Error Normativo de Receta',
+            f'Receta {receta.numero_receta}',
+            valores_nuevos={'tipo': receta.tipo, 'errores': receta.errores_normativos, 'rol': request.user.rol}
+        )
+        if request.method == 'POST' and request.headers.get('Accept', '').startswith('application/json'):
+            return JsonResponse({'error': msg_norma}, status=400)
+        messages.error(request, msg_norma)
+        return redirect('dispensacion:receta_detalle', pk=receta.pk)
+
     # 3. Bloqueo estricto para Técnico si la receta es Controlada/Retenida sin visto bueno del Q.F.
     if receta.es_controlada and not receta.autorizada_qf and request.user.rol == 'tecnico':
         return denegar_acceso(
@@ -736,10 +801,16 @@ def dispensar_receta(request, receta_pk):
                         )
 
                     # Bloqueo a nivel de fila (SELECT FOR UPDATE) sobre el Lote para evitar condiciones de carrera
-                    lote = Lote.objects.select_for_update().get(pk=lote_id)
+                    lote = Lote.objects.select_for_update().select_related('ubicacion').get(pk=lote_id)
 
                     if lote.medicamento_id != detalle.medicamento_id:
                         raise ValueError('El lote seleccionado no corresponde al medicamento prescrito.')
+
+                    if lote.ubicacion.tipo != Ubicacion.TipoUbicacion.VITRINA:
+                        raise ValueError(
+                            f'El lote {lote.numero_lote} se encuentra en {lote.ubicacion.nombre}. '
+                            f'Según protocolo operativo (RF-04), debe realizar primero un Traspaso de Bodega a Vitrina antes de dispensar.'
+                        )
 
                     if lote.esta_vencido:
                         raise ValueError(
@@ -759,7 +830,8 @@ def dispensar_receta(request, receta_pk):
                             f'Disponible: {lote.cantidad_actual} unidades.'
                         )
 
-                    # Verificar cobertura y saldo de cuotas del programa de salud (GES / Crónico)
+                    # Verificar cobertura, período vigente, tope por cuota y retiros parciales del programa GES
+                    hoy_disp = date.today()
                     inscripcion_ges = InscripcionGES.objects.select_for_update().filter(
                         paciente=receta.paciente,
                         activa=True,
@@ -767,28 +839,54 @@ def dispensar_receta(request, receta_pk):
                     ).first()
                     canasta_ges = None
                     prox_numero_cuota = None
+                    cuota_parcial_existente = None
 
                     if inscripcion_ges:
+                        if inscripcion_ges.fecha_fin_periodo < hoy_disp or inscripcion_ges.fecha_inicio_periodo > hoy_disp:
+                            raise ValueError(
+                                f'La inscripción GES ({inscripcion_ges.patologia.nombre}) del paciente no se encuentra vigente '
+                                f'(período {inscripcion_ges.fecha_inicio_periodo.strftime("%d/%m/%Y")} – '
+                                f'{inscripcion_ges.fecha_fin_periodo.strftime("%d/%m/%Y")}).'
+                            )
                         canasta_ges = CanastaGES.objects.filter(
                             patologia=inscripcion_ges.patologia,
                             medicamento=detalle.medicamento
                         ).first()
                         if canasta_ges:
-                            cuotas_usadas = CuotaGES.objects.filter(
+                            cuota_parcial_existente = CuotaGES.objects.filter(
                                 inscripcion=inscripcion_ges,
-                                canasta=canasta_ges
-                            ).count()
-                            if cuotas_usadas >= canasta_ges.cuotas_autorizadas:
+                                canasta=canasta_ges,
+                                dispensacion__receta=receta,
+                            ).first()
+                            acumulado_receta = (
+                                cuota_parcial_existente.cantidad_entregada + cantidad
+                                if cuota_parcial_existente
+                                else cantidad
+                            )
+                            if canasta_ges.cantidad_por_cuota and acumulado_receta > canasta_ges.cantidad_por_cuota:
                                 raise ValueError(
-                                    f'El paciente ya retiró el total de cuotas autorizadas '
-                                    f'({canasta_ges.cuotas_autorizadas}/{canasta_ges.cuotas_autorizadas}) '
-                                    f'para {detalle.medicamento.nombre_generico} en este período.'
+                                    f'La cantidad acumulada ({acumulado_receta} unid.) excede el máximo autorizado por cuota GES '
+                                    f'({canasta_ges.cantidad_por_cuota} unid.) para {detalle.medicamento.nombre_generico}.'
                                 )
-                            prox_numero_cuota = cuotas_usadas + 1
+                            if not cuota_parcial_existente:
+                                cuotas_usadas = CuotaGES.objects.filter(
+                                    inscripcion=inscripcion_ges,
+                                    canasta=canasta_ges
+                                ).count()
+                                if cuotas_usadas >= canasta_ges.cuotas_autorizadas:
+                                    raise ValueError(
+                                        f'El paciente ya retiró el total de cuotas autorizadas '
+                                        f'({canasta_ges.cuotas_autorizadas}/{canasta_ges.cuotas_autorizadas}) '
+                                        f'para {detalle.medicamento.nombre_generico} en este período.'
+                                    )
+                                prox_numero_cuota = cuotas_usadas + 1
 
-                    # Verificar regla de vencimiento más próximo (FEFO)
-                    lotes_fefo = detalle.medicamento.lotes_fefo()
-                    lote_fefo_sugerido = lotes_fefo.first()
+                    # Verificar regla de vencimiento más próximo (FEFO) solo entre lotes elegibles de Vitrina
+                    lotes_fefo_vitrina = [
+                        lf for lf in detalle.medicamento.lotes_fefo().filter(ubicacion__tipo=Ubicacion.TipoUbicacion.VITRINA)
+                        if lf.puede_dispensar(detalle.dias_tratamiento)
+                    ]
+                    lote_fefo_sugerido = lotes_fefo_vitrina[0] if lotes_fefo_vitrina else None
                     es_override = (
                         lote_fefo_sugerido is not None
                         and lote.pk != lote_fefo_sugerido.pk
@@ -819,12 +917,15 @@ def dispensar_receta(request, receta_pk):
                         'inscripcion_ges': inscripcion_ges,
                         'canasta_ges': canasta_ges,
                         'prox_numero_cuota': prox_numero_cuota,
+                        'cuota_parcial_existente': cuota_parcial_existente,
                     })
 
                 if not operaciones_preparadas:
                     raise ValueError('Debe indicar una cantidad mayor a cero en al menos un medicamento para registrar la entrega.')
 
                 # Crear cabecera de Dispensación
+                from core.utils import limpiar_firma_base64
+                firma_disp = limpiar_firma_base64(request.POST.get('firma_digital', ''))
                 dispensacion = Dispensacion.objects.create(
                     receta=receta,
                     usuario_dispensador=request.user,
@@ -832,7 +933,11 @@ def dispensar_receta(request, receta_pk):
                     tercero_autorizado=tercero,
                     copago=0,
                     observaciones=request.POST.get('observaciones', '').strip(),
+                    firma_dispensador=firma_disp,
                 )
+                if receta.es_controlada and request.user.rol == 'quimico' and firma_disp and not receta.firma_qf:
+                    receta.firma_qf = firma_disp
+                    receta.save(update_fields=['firma_qf'])
 
                 # Ejecutar descuentos de inventario, movimientos, cuotas GES y libro de controlados
                 resumen_stock = []
@@ -874,8 +979,12 @@ def dispensar_receta(request, receta_pk):
                         ubicacion_origen=lote.ubicacion,
                     )
 
-                    # Si corresponde a canasta GES activa, descontar cuota automáticamente
-                    if op['inscripcion_ges'] and op['canasta_ges'] and op['prox_numero_cuota']:
+                    # Si corresponde a canasta GES activa, acumular en cuota parcial de la receta o descontar nueva cuota
+                    if op['cuota_parcial_existente']:
+                        cuota_ex = op['cuota_parcial_existente']
+                        cuota_ex.cantidad_entregada += cantidad
+                        cuota_ex.save(update_fields=['cantidad_entregada'])
+                    elif op['inscripcion_ges'] and op['canasta_ges'] and op['prox_numero_cuota']:
                         CuotaGES.objects.get_or_create(
                             inscripcion=op['inscripcion_ges'],
                             canasta=op['canasta_ges'],
@@ -901,6 +1010,7 @@ def dispensar_receta(request, receta_pk):
                             paciente=receta.paciente,
                             quimico_responsable=qf_resp,
                             verificacion_2fa=True,
+                            firma_qf=firma_disp if request.user.rol == 'quimico' else (receta.firma_qf or ''),
                             observaciones=f'Egreso por entrega de receta {receta.numero_receta}',
                         )
 
@@ -953,13 +1063,14 @@ def dispensar_receta(request, receta_pk):
         except Exception as e:
             messages.error(request, f'No fue posible completar la entrega: {e}')
 
-    # GET: Preparar formulario con lotes ordenados por vencimiento
+    # GET: Preparar formulario con lotes de Vitrina ordenados por vencimiento (FEFO)
     detalles_info = []
     for detalle in detalles:
-        lotes_fefo = detalle.medicamento.lotes_fefo()
+        lotes_fefo = detalle.medicamento.lotes_fefo().filter(ubicacion__tipo=Ubicacion.TipoUbicacion.VITRINA)
         detalles_info.append({
             'detalle': detalle,
             'lotes_fefo': lotes_fefo,
+            'stock_bodega': detalle.medicamento.stock_bodega,
             'lote_sugerido': lotes_fefo.first() if lotes_fefo.exists() else None,
             'cantidad_pendiente': detalle.cantidad_pendiente,
         })

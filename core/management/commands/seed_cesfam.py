@@ -1036,30 +1036,29 @@ class Command(BaseCommand):
             }
         )
 
-        dispensacion_juan, _ = Dispensacion.objects.get_or_create(
-            receta=receta_juan,
-            defaults={
-                'usuario_dispensador': usuarios_creados['tecnico_alvarez'],
-                'retiro_tercero': True,
-                'tercero_autorizado': tercero_carolina,
-                'copago': 0,  # $0 Copago estricto
-                'observaciones': 'Retiro por hija con poder simple y cédula de identidad original.',
-            }
-        )
+        dispensacion_juan = Dispensacion.objects.filter(receta=receta_juan).order_by('id').first()
+        if dispensacion_juan is None:
+            dispensacion_juan = Dispensacion.objects.create(
+                receta=receta_juan,
+                usuario_dispensador=usuarios_creados['tecnico_alvarez'],
+                retiro_tercero=True,
+                tercero_autorizado=tercero_carolina,
+                copago=0,  # $0 Copago estricto
+                observaciones='Retiro por hija con poder simple y cédula de identidad original.',
+            )
 
         # Lote seleccionado por FEFO
-        lote_fefo_sugerido = med_losartan.lotes_fefo().first()
-        if lote_fefo_sugerido:
-            DetalleDispensacion.objects.get_or_create(
-                dispensacion=dispensacion_juan,
-                detalle_receta=det_receta_juan,
-                lote=lote_fefo_sugerido,
-                defaults={
-                    'cantidad': 60,
-                    'fefo_override': False,
-                    'justificacion_override': '',
-                }
-            )
+        if not DetalleDispensacion.objects.filter(dispensacion=dispensacion_juan, detalle_receta=det_receta_juan).exists():
+            lote_fefo_sugerido = med_losartan.lotes_fefo().first()
+            if lote_fefo_sugerido:
+                DetalleDispensacion.objects.create(
+                    dispensacion=dispensacion_juan,
+                    detalle_receta=det_receta_juan,
+                    lote=lote_fefo_sugerido,
+                    cantidad=60,
+                    fefo_override=False,
+                    justificacion_override='',
+                )
 
         # Receta vencida de demostración (bloqueada en ventanilla)
         receta_vencida_demo, _ = Receta.objects.get_or_create(
@@ -1358,7 +1357,8 @@ class Command(BaseCommand):
                         },
                     },
                 ]
-                db.auditoria_inmutable.insert_many(registros_auditoria)
+                if not list(db.auditoria_inmutable.find({})):
+                    db.auditoria_inmutable.insert_many(registros_auditoria)
                 self.stdout.write("  - Colección 'auditoria_inmutable' poblada OK")
 
                 # b) Recursos FHIR estandarizados (HL7 / FHIR R4)
@@ -1427,7 +1427,8 @@ class Command(BaseCommand):
                         'note': [{'text': 'Retirado por tercero autorizado: Carolina Pérez Soto (RUT: 20.123.456-5)'}]
                     }
                 ]
-                db.recursos_fhir.insert_many(recursos_fhir)
+                if not list(db.recursos_fhir.find({})):
+                    db.recursos_fhir.insert_many(recursos_fhir)
                 self.stdout.write("  - Colección 'recursos_fhir' poblada con esquemas HL7/FHIR OK")
 
                 # c) Alertas del sistema (Vencimientos 30/60/90 días y quiebre de stock)
@@ -1479,7 +1480,8 @@ class Command(BaseCommand):
                         'leido': False,
                     }
                 ]
-                db.alertas_sistema.insert_many(alertas)
+                if not list(db.alertas_sistema.find({})):
+                    db.alertas_sistema.insert_many(alertas)
                 self.stdout.write("  - Colección 'alertas_sistema' poblada con notificaciones OK")
 
         except Exception as e:

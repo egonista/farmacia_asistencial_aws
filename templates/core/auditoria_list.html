@@ -1,35 +1,15 @@
 {% extends 'base.html' %}
-{% block title %}Reportes & Registro de Auditoría{% endblock %}
+{% block title %}Auditoría y Bitácora de Actividades{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-    <div>
-        <div class="d-flex align-items-center gap-2">
-            <h4 class="fw-bolder mb-0"><i class="bi bi-shield-check text-danger me-2"></i>Reportes & Bitácora de Operaciones</h4>
-        </div>
-        <p class="text-muted small mb-0 mt-1">
-            Historial permanente de entregas, movimientos de inventario, ajustes y operaciones clínicas
-        </p>
-    </div>
-    <div class="page-header-actions">
-        <a href="{% url 'reportes:index' %}" class="btn btn-outline-dark btn-sm">
-            <i class="bi bi-bar-chart-line me-1"></i>Gráficos
-        </a>
-        <a href="{% url 'reportes:exportar_excel' %}" class="btn btn-success btn-sm">
-            <i class="bi bi-file-earmark-excel me-1"></i>Excel (.xlsx)
-        </a>
-        <a href="{% url 'reportes:exportar_pdf' %}" class="btn btn-cesfam btn-sm">
-            <i class="bi bi-file-earmark-pdf me-1"></i>PDF
-        </a>
-        {% if user.rol == 'admin' %}
-        <a href="{% url 'core:respaldo_bd' %}" class="btn btn-outline-secondary btn-sm" title="Descargar respaldo JSON de la base de datos">
-            <i class="bi bi-database-down me-1"></i>Descargar Respaldo BD
-        </a>
-        {% endif %}
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-shield-check"></i>Auditoría y Bitácora de Actividades</h1>
+        <p class="page-subtitle">Supervisión detallada de las acciones realizadas por cada funcionario y estudiante en la farmacia</p>
     </div>
 </div>
 
 <!-- Filtros de Auditoría -->
-<div class="card mb-4">
+<div class="card mb-3">
     <div class="card-body py-3">
         <form method="get" class="row g-2 align-items-center" data-live-filter="#liveResultsAuditoria" data-live-debounce="300">
             <div class="col-md-5">
@@ -68,48 +48,97 @@
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-cesfam mb-0">
+            <table class="table table-cesfam mb-0 align-middle">
                 <thead>
                     <tr>
-                        <th>Folio</th>
-                        <th>Fecha y Hora</th>
-                        <th>Terminal</th>
+                        <th>Folio / Fecha</th>
                         <th>Funcionario</th>
-                        <th>Cargo</th>
                         <th>Operación Realizada</th>
                         <th>Registro Afectado</th>
-                        <th>Detalle del Cambio</th>
+                        <th class="text-end">Detalle</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for reg in registros %}
                     <tr>
-                        <td class="font-monospace text-muted small whitespace-nowrap text-nowrap">#{{ reg.id }}</td>
-                        <td class="small fw-semibold whitespace-nowrap text-nowrap">{{ reg.timestamp|date:"d/m/Y H:i:s" }}</td>
-                        <td class="whitespace-nowrap text-nowrap"><code class="small">{{ reg.ip_origen }}</code></td>
-                        <td class="whitespace-nowrap text-nowrap"><strong>{{ reg.usuario_username }}</strong></td>
-                        <td>
-                            <span class="badge {% if reg.rol == 'admin' %}bg-dark{% elif reg.rol == 'quimico' %}bg-danger{% elif reg.rol == 'clinico' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                        <td class="whitespace-nowrap text-nowrap">
+                            <div class="small fw-semibold text-dark">
+                                <span class="font-monospace text-muted me-1">#{{ reg.id }}</span>{{ reg.timestamp|date:"d/m/Y H:i:s" }}
+                            </div>
+                            <div class="text-muted" style="font-size: 0.72rem;">
+                                <code class="text-muted">{{ reg.ip_origen }}</code>
+                            </div>
+                        </td>
+                        <td class="whitespace-nowrap text-nowrap">
+                            <div class="fw-bold small text-dark">{{ reg.usuario_username }}</div>
+                            <span class="badge {% if reg.rol == 'admin' %}bg-dark{% elif reg.rol == 'quimico' %}bg-danger{% elif reg.rol == 'clinico' %}bg-warning text-dark{% else %}bg-secondary{% endif %}" style="font-size: 0.65rem;">
                                 {{ reg.rol|upper }}
                             </span>
                         </td>
-                        <td class="fw-bold text-dark">{{ reg.accion }}</td>
-                        <td><span class="text-primary small fw-semibold">{{ reg.entidad_afectada }}</span></td>
-                        <td>
-                            <button class="btn btn-xs btn-outline-dark py-0 px-2 small" type="button" data-bs-toggle="collapse" data-bs-target="#jsonDelta{{ reg.id }}">
-                                <i class="bi bi-eye me-1"></i>Ver Detalle
+                        <td class="fw-bold text-dark small">{{ reg.accion }}</td>
+                        <td><span class="text-primary small fw-semibold audit-entity-text">{{ reg.entidad_afectada }}</span></td>
+                        <td class="text-end whitespace-nowrap text-nowrap">
+                            <button class="btn btn-sm btn-surface" type="button" data-bs-toggle="collapse" data-bs-target="#jsonDelta{{ reg.id }}" aria-expanded="false" aria-controls="jsonDelta{{ reg.id }}">
+                                <i class="bi bi-eye"></i>Ver
                             </button>
-                            <div class="collapse mt-2" id="jsonDelta{{ reg.id }}">
-                                <div class="p-2 rounded bg-dark text-light font-monospace" style="font-size: 0.72rem; max-width: 340px;">
-                                    <div class="text-warning">Previo: {{ reg.valores_anteriores }}</div>
-                                    <div class="text-info mt-1">Actual: {{ reg.valores_nuevos }}</div>
-                                </div>
+                        </td>
+                    </tr>
+                    <tr class="collapse audit-detail-row" id="jsonDelta{{ reg.id }}">
+                        <td colspan="5" class="py-2 px-3">
+                            <div class="audit-detail-panel">
+                                {% if reg.detalle_legible.tiene_contenido %}
+                                    {% if reg.detalle_legible.cambios %}
+                                    <div class="mb-2">
+                                        <div class="audit-detail-section-title">
+                                            <i class="bi bi-arrow-left-right text-primary me-1"></i>Cambios registrados
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2 mt-1">
+                                            {% for c in reg.detalle_legible.cambios %}
+                                            <div class="audit-detail-chip audit-detail-chip-change">
+                                                <span class="audit-detail-label">{{ c.etiqueta }}:</span>
+                                                <span class="text-muted text-decoration-line-through">{{ c.antes }}</span>
+                                                <i class="bi bi-arrow-right text-primary mx-1"></i>
+                                                <strong class="text-dark">{{ c.despues }}</strong>
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                    {% endif %}
+
+                                    {% if reg.detalle_legible.datos %}
+                                    <div class="d-flex flex-wrap gap-2 {% if reg.detalle_legible.listas %}mb-2{% endif %}">
+                                        {% for d in reg.detalle_legible.datos %}
+                                        <div class="audit-detail-chip">
+                                            <span class="audit-detail-label">{{ d.etiqueta }}:</span>
+                                            <span class="fw-semibold text-dark audit-entity-text">{{ d.valor }}</span>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                    {% endif %}
+
+                                    {% if reg.detalle_legible.listas %}
+                                        {% for lst in reg.detalle_legible.listas %}
+                                        <div class="mt-2">
+                                            <div class="audit-detail-section-title">
+                                                <i class="bi bi-list-check text-danger me-1"></i>{{ lst.etiqueta }}
+                                            </div>
+                                            <ul class="mb-0 ps-3 mt-1 small text-dark">
+                                                {% for elem in lst.items %}
+                                                <li>{{ elem }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        </div>
+                                        {% endfor %}
+                                    {% endif %}
+                                {% else %}
+                                    <span class="small text-muted"><i class="bi bi-info-circle me-1"></i>Sin detalles adicionales registrados para este evento.</span>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="8" class="text-center py-4 text-muted">
+                        <td colspan="5" class="text-center py-4 text-muted">
                             No se encontraron registros con los filtros seleccionados.
                         </td>
                     </tr>

@@ -1,24 +1,23 @@
 {% extends 'base.html' %}
 {% block title %}Historial de Dispensaciones{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-            <h4 class="fw-bolder mb-0"><i class="bi bi-clock-history text-danger me-2"></i>Historial de Dispensaciones</h4>
-            <p class="text-muted small mb-0">Comprobantes de entregas asistenciales ($0 copago) y retiros por terceros autorizados</p>
-        </div>
-        <div class="page-header-actions">
-            {% if user.rol == 'quimico' or user.rol == 'tecnico' %}
-            <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-outline-dark btn-sm">
-                <i class="bi bi-clipboard2-check me-1"></i>Ventanilla
-            </a>
-            {% endif %}
-            <a href="{% url 'dispensacion:receta_list' %}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-file-earmark-medical me-1"></i>Recetas Médicas
-            </a>
-        </div>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-clock-history"></i>Historial de Dispensaciones</h1>
+        <p class="page-subtitle">Comprobantes de entregas asistenciales ($0 copago) y retiros por terceros autorizados</p>
     </div>
-    <div class="card shadow-sm border-0">
+    <div class="page-actions">
+        {% if user.rol == 'quimico' or user.rol == 'tecnico' %}
+        <a href="{% url 'dispensacion:dispensar' %}" class="btn btn-soft-primary">
+            <i class="bi bi-clipboard2-check"></i>Ventanilla
+        </a>
+        {% endif %}
+        <a href="{% url 'dispensacion:receta_list' %}" class="btn btn-surface">
+            <i class="bi bi-file-earmark-medical"></i>Recetas Médicas
+        </a>
+    </div>
+</div>
+<div class="card shadow-sm border-0">
         <div class="card-body">
             <div class="table-responsive">
                 <table class="table table-cesfam align-middle mb-0">
@@ -45,5 +44,4 @@
             </div>
         </div>
     </div>
-</div>
 {% endblock %}

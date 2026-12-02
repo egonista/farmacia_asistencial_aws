@@ -189,6 +189,9 @@
     <!-- Bloque de Firmas al Pie (3 Firmas Formales) -->
     <div class="row g-3 mt-4 pt-3 documento-firmas-bloque" style="page-break-inside: avoid; break-inside: avoid;">
         <div class="col-4 text-center">
+            <div class="firma-render-slot">
+                <span class="firma-cursiva-auto" style="font-size: 1.45rem;">Dr(a). {{ receta.medico.nombres }} {{ receta.medico.apellido_paterno }}</span>
+            </div>
             <div class="border-top border-dark mx-auto pt-2" style="font-size: 0.75rem; max-width: 220px;">
                 <div class="fw-bold text-dark">Firma y Timbre Médico Prescriptor</div>
                 <div>Dr(a). {{ receta.medico.nombres }} {{ receta.medico.apellido_paterno }} {{ receta.medico.apellido_materno }}</div>
@@ -196,11 +199,23 @@
             </div>
         </div>
         <div class="col-4 text-center">
+            <div class="firma-render-slot">
+                {% if ultima_dispensacion and ultima_dispensacion.firma_dispensador %}
+                <img src="{{ ultima_dispensacion.firma_dispensador }}" alt="Firma dispensador" class="firma-manuscrita-img">
+                {% elif receta.firma_qf %}
+                <img src="{{ receta.firma_qf }}" alt="Firma Q.F." class="firma-manuscrita-img">
+                {% elif ultima_dispensacion %}
+                <span class="firma-cursiva-auto" style="font-size: 1.45rem;">{{ ultima_dispensacion.usuario_dispensador.get_full_name }}</span>
+                {% endif %}
+            </div>
             <div class="border-top border-dark mx-auto pt-2" style="font-size: 0.75rem; max-width: 220px;">
                 <div class="fw-bold text-dark">Firma Quien Dispensa</div>
                 {% if ultima_dispensacion %}
                 <div>{{ ultima_dispensacion.usuario_dispensador.get_full_name }}</div>
                 <div class="text-muted">{{ ultima_dispensacion.usuario_dispensador.get_rol_display }}</div>
+                {% elif receta.autorizada_qf and receta.qf_autorizador %}
+                <div>Q.F. {{ receta.qf_autorizador.get_full_name }}</div>
+                <div class="text-muted">Visación Técnica Q.F.</div>
                 {% else %}
                 <div>Funcionario Farmacia CESFAM</div>
                 <div class="text-muted">Timbre / Firma Unidad Farmacia</div>
@@ -208,6 +223,13 @@
             </div>
         </div>
         <div class="col-4 text-center">
+            <div class="firma-render-slot">
+                {% if ultima_dispensacion and ultima_dispensacion.retiro_tercero and ultima_dispensacion.tercero_autorizado %}
+                <span class="firma-cursiva-auto" style="font-size: 1.45rem;">{{ ultima_dispensacion.tercero_autorizado.nombre_completo }}</span>
+                {% elif ultima_dispensacion %}
+                <span class="firma-cursiva-auto" style="font-size: 1.45rem;">{{ receta.paciente.nombre_completo }}</span>
+                {% endif %}
+            </div>
             <div class="border-top border-dark mx-auto pt-2" style="font-size: 0.75rem; max-width: 230px;">
                 <div class="fw-bold text-dark">Firma Quien Retira (Nombre, RUT y Parentesco)</div>
                 {% if ultima_dispensacion and ultima_dispensacion.retiro_tercero and ultima_dispensacion.tercero_autorizado %}

@@ -1,13 +1,11 @@
 """
 Vistas del módulo GES/AUGE del Sistema CESFAM Farmacia.
 """
-from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.db.models import Q, Count, Sum
-from django.shortcuts import render, redirect, get_object_or_404
+from django.db.models import Q
+from django.shortcuts import render, get_object_or_404
 
-from .models import PatologiaGES, CanastaGES, InscripcionGES, CuotaGES
-from core.models import Paciente, EscenarioSimulacion
+from .models import CanastaGES, InscripcionGES, CuotaGES
+from core.models import Paciente
 from core.decorators import rol_requerido
 from core.utils import obtener_filtro_escenario
 

@@ -75,6 +75,11 @@ class Receta(models.Model):
         blank=True,
         verbose_name='Fecha autorización Q.F.'
     )
+    firma_qf = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Firma manuscrita Q.F.'
+    )
     fecha_registro = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -138,6 +143,71 @@ class Receta(models.Model):
             self.EstadoReceta.PENDIENTE,
             self.EstadoReceta.DISPENSADA_PARCIAL,
         )
+
+    @classmethod
+    def validar_normativa_tipo(cls, tipo, medicamentos, fecha_emision=None, fecha_vencimiento=None):
+        """
+        Valida coherencia entre tipo de receta y régimen legal chileno (D.S. 404/405).
+        Retorna lista de errores normativos (vacía si cumple la normativa).
+        """
+        errores = []
+        tipo_labels = dict(cls.TipoReceta.choices)
+        tipo_label = tipo_labels.get(tipo, tipo)
+        meds = list(medicamentos or [])
+        if not meds:
+            return errores
+
+        estupefacientes = [m for m in meds if getattr(m, 'es_estupefaciente', False)]
+        psicotropicos = [
+            m for m in meds
+            if getattr(m, 'es_psicotropico', False) or (getattr(m, 'es_controlado', False) and not getattr(m, 'es_estupefaciente', False))
+        ]
+        tiene_controlado = bool(estupefacientes or psicotropicos)
+
+        if estupefacientes:
+            if tipo != cls.TipoReceta.CHEQUE:
+                nombres = ', '.join(f'{m.nombre_generico} {m.concentracion}'.strip() for m in estupefacientes)
+                errores.append(
+                    f'{nombres} corresponde a estupefaciente (D.S. 404) y exige obligatoriamente '
+                    f'Receta Cheque (no es válida con {tipo_label}).'
+                )
+        elif psicotropicos:
+            if tipo not in (cls.TipoReceta.RETENIDA, cls.TipoReceta.CHEQUE):
+                nombres = ', '.join(f'{m.nombre_generico} {m.concentracion}'.strip() for m in psicotropicos)
+                errores.append(
+                    f'{nombres} corresponde a psicotrópico (D.S. 405) y exige Receta Retenida '
+                    f'con control de saldo (no es válida con {tipo_label}).'
+                )
+        else:
+            if tipo in (cls.TipoReceta.RETENIDA, cls.TipoReceta.CHEQUE):
+                errores.append(
+                    f'Los medicamentos prescritos no son psicotrópicos ni estupefacientes; '
+                    f'no corresponde emitir {tipo_label} (utilice Receta Simple o Receta Crónica).'
+                )
+
+        if tiene_controlado and fecha_emision and fecha_vencimiento:
+            if (fecha_vencimiento - fecha_emision).days > 30:
+                errores.append(
+                    'Las recetas de medicamentos controlados (D.S. 404/405) tienen una vigencia máxima legal de 30 días desde su emisión.'
+                )
+
+        return errores
+
+    @property
+    def errores_normativos(self):
+        """Errores normativos D.S. 404/405 detectados en esta receta (vacío si es válida)."""
+        meds = [d.medicamento for d in self.detalles.all()]
+        return self.validar_normativa_tipo(
+            self.tipo,
+            meds,
+            fecha_emision=self.fecha_emision,
+            fecha_vencimiento=self.fecha_vencimiento,
+        )
+
+    @property
+    def tiene_error_normativo(self):
+        """True si la receta incumple el tipo legal de receta o vigencia máxima para controlados."""
+        return bool(self.errores_normativos)
 
 
 class DetalleReceta(models.Model):
@@ -244,6 +314,11 @@ class Dispensacion(models.Model):
         help_text='Siempre $0 en APS'
     )
     observaciones = models.TextField(blank=True, verbose_name='Observaciones')
+    firma_dispensador = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Firma manuscrita quien dispensa'
+    )
     fecha = models.DateTimeField(auto_now_add=True, verbose_name='Fecha de dispensación')
 
     class Meta:

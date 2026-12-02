@@ -2,18 +2,14 @@
 {% block title %}Escenarios de Simulación{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-    <div>
-        <h4 class="fw-bolder mb-0">
-            <i class="bi bi-easel2-fill text-danger me-2"></i>Escenarios de Simulación
-        </h4>
-        <p class="text-muted small mb-0">
-            Agrupa pacientes y recetas en evaluaciones o talleres docentes sin alterar el inventario, los lotes ni los carros clínicos
-        </p>
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-easel2-fill"></i>Escenarios de Simulación</h1>
+        <p class="page-subtitle">Agrupa pacientes y recetas en evaluaciones o talleres docentes sin alterar el inventario, los lotes ni los carros clínicos</p>
     </div>
-    <div class="page-header-actions">
-        <a href="{% url 'core:escenario_crear' %}" class="btn btn-cesfam btn-sm">
-            <i class="bi bi-plus-circle me-1"></i>+ Nuevo Escenario
+    <div class="page-actions">
+        <a href="{% url 'core:escenario_crear' %}" class="btn btn-cesfam">
+            <i class="bi bi-plus-circle"></i>Nuevo Escenario
         </a>
     </div>
 </div>
@@ -41,12 +37,12 @@
     </div>
     <div class="d-flex align-items-center gap-2">
         <button type="button"
-                class="btn btn-sm btn-dark fw-semibold btn-inyectar-caso"
+                class="btn btn-dark btn-compact-action btn-inyectar-caso"
                 data-bs-toggle="modal"
                 data-bs-target="#modalInyectarCaso"
                 data-url="{% url 'core:escenario_inyectar_caso' escenario_activo.pk %}"
                 data-nombre="{{ escenario_activo.nombre }}">
-            <i class="bi bi-lightning-fill text-warning me-1"></i>+ Inyectar Caso Rápido
+            <i class="bi bi-lightning-fill text-warning"></i>Inyectar Caso Rápido
         </button>
         <span class="badge bg-success">En Curso</span>
     </div>
@@ -125,62 +121,62 @@
                     {% endif %}
                 </div>
 
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
-                    <div class="d-flex flex-wrap gap-1">
+                <div class="card-actions-bar">
+                    <div class="card-actions-group">
                         {% if not esc.activo %}
                         <form method="post" action="{% url 'core:escenario_activar' esc.pk %}" class="d-inline">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-sm btn-success fw-semibold">
-                                <i class="bi bi-play-fill me-1"></i>Activar
+                            <button type="submit" class="btn btn-dispensar btn-compact-action">
+                                <i class="bi bi-play-fill"></i>Activar
                             </button>
                         </form>
                         {% else %}
                         <button type="button"
-                                class="btn btn-sm btn-dark fw-semibold btn-inyectar-caso"
+                                class="btn btn-dark btn-compact-action btn-inyectar-caso"
                                 data-bs-toggle="modal"
                                 data-bs-target="#modalInyectarCaso"
                                 data-url="{% url 'core:escenario_inyectar_caso' esc.pk %}"
                                 data-nombre="{{ esc.nombre }}">
-                            <i class="bi bi-lightning-fill text-warning me-1"></i>+ Inyectar Caso Rápido
+                            <i class="bi bi-lightning-fill text-warning"></i>Inyectar Caso Rápido
                         </button>
                         {% endif %}
 
-                        <a href="{% url 'core:escenario_editar' esc.pk %}" class="btn btn-sm btn-outline-dark">
-                            <i class="bi bi-pencil-square me-1"></i>Editar
+                        <a href="{% url 'core:escenario_editar' esc.pk %}" class="btn btn-surface btn-compact-action">
+                            <i class="bi bi-pencil-square"></i>Editar
                         </a>
 
                         <form method="post" action="{% url 'core:escenario_duplicar' esc.pk %}" class="d-inline">
                             {% csrf_token %}
-                            <button type="submit" class="btn btn-sm btn-outline-secondary" title="Duplicar escenario para otra sección o evaluación">
-                                <i class="bi bi-copy me-1"></i>Duplicar
+                            <button type="submit" class="btn btn-surface btn-compact-action" title="Duplicar escenario para otra sección o evaluación">
+                                <i class="bi bi-copy"></i>Duplicar
                             </button>
                         </form>
 
                         <button type="button"
-                                class="btn btn-sm btn-outline-primary btn-restaurar-escenario"
+                                class="btn btn-soft-primary btn-compact-action btn-restaurar-escenario"
                                 data-bs-toggle="modal"
                                 data-bs-target="#modalRestaurarEscenario"
                                 data-url="{% url 'core:escenario_restaurar_recetas' esc.pk %}"
                                 data-nombre="{{ esc.nombre }}"
                                 data-recetas="{{ esc.total_recetas }}">
-                            <i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar Recetas
+                            <i class="bi bi-arrow-counterclockwise"></i>Restaurar Recetas
                         </button>
                     </div>
 
                     {% if esc.activo %}
                     <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="Activa otro escenario antes de eliminar este">
-                        <button type="button" class="btn btn-sm btn-outline-danger" disabled>
-                            <i class="bi bi-trash3 me-1"></i>Eliminar
+                        <button type="button" class="btn btn-soft-danger btn-compact-action" disabled>
+                            <i class="bi bi-trash3"></i>Eliminar
                         </button>
                     </span>
                     {% else %}
                     <button type="button"
-                            class="btn btn-sm btn-outline-danger btn-eliminar-escenario"
+                            class="btn btn-soft-danger btn-compact-action btn-eliminar-escenario"
                             data-bs-toggle="modal"
                             data-bs-target="#modalEliminarEscenario"
                             data-url="{% url 'core:escenario_eliminar' esc.pk %}"
                             data-nombre="{{ esc.nombre }}">
-                        <i class="bi bi-trash3 me-1"></i>Eliminar
+                        <i class="bi bi-trash3"></i>Eliminar
                     </button>
                     {% endif %}
                 </div>
@@ -195,7 +191,7 @@
                 <h6 class="fw-bold">Aún no hay escenarios de simulación configurados</h6>
                 <p class="text-muted small mb-3">Crea tu primer escenario para agrupar pacientes y recetas para un taller o evaluación.</p>
                 <a href="{% url 'core:escenario_crear' %}" class="btn btn-cesfam btn-sm">
-                    <i class="bi bi-plus-circle me-1"></i>+ Nuevo Escenario
+                    <i class="bi bi-plus-circle me-1"></i>Nuevo Escenario
                 </a>
             </div>
         </div>

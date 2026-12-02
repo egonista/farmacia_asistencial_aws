@@ -3,27 +3,28 @@
 {% block title %}Orden {{ orden.numero_orden }}{% endblock %}
 {% block content %}
 <!-- 1. CABECERA COMPACTA -->
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 no-print">
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        <h4 class="fw-bolder mb-0">
-            <i class="bi bi-file-earmark-text-fill text-danger me-2"></i>Orden {{ orden.numero_orden }}
-        </h4>
-        {% if orden.estado == 'pendiente' %}
-        <span class="badge bg-warning text-dark"><i class="bi bi-pencil-square me-1"></i>Borrador / Pendiente Q.F.</span>
-        {% elif orden.estado == 'enviada' %}
-        <span class="badge bg-info text-dark"><i class="bi bi-shield-check me-1"></i>Aprobada Q.F. · Lista para Recepción</span>
-        {% elif orden.estado == 'recepcionada' %}
-        <span class="badge bg-success"><i class="bi bi-check2-all me-1"></i>Recepcionada en Bodega (Guía {{ orden.guia_despacho }})</span>
-        {% else %}
-        <span class="badge bg-danger">Anulada</span>
-        {% endif %}
+<div class="page-header no-print">
+    <div class="page-title-group">
+        <div class="page-title-row">
+            <h1 class="page-title"><i class="bi bi-file-earmark-text-fill"></i>Orden {{ orden.numero_orden }}</h1>
+            {% if orden.estado == 'pendiente' %}
+            <span class="badge bg-warning text-dark"><i class="bi bi-pencil-square me-1"></i>Borrador / Pendiente Q.F.</span>
+            {% elif orden.estado == 'enviada' %}
+            <span class="badge bg-info text-dark"><i class="bi bi-shield-check me-1"></i>Aprobada Q.F. · Lista para Recepción</span>
+            {% elif orden.estado == 'recepcionada' %}
+            <span class="badge bg-success"><i class="bi bi-check2-all me-1"></i>Recepcionada en Bodega (Guía {{ orden.guia_despacho }})</span>
+            {% else %}
+            <span class="badge bg-danger">Anulada</span>
+            {% endif %}
+        </div>
+        <p class="page-subtitle">Detalle de solicitud de abastecimiento CENABAST, aprobación farmacéutica y recepción en Bodega Central</p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
-        <button type="button" onclick="window.print()" class="btn btn-dark btn-sm">
-            <i class="bi bi-printer-fill me-1"></i>Imprimir Orden
+    <div class="page-actions">
+        <button type="button" onclick="window.print()" class="btn btn-soft-primary">
+            <i class="bi bi-printer-fill"></i>Imprimir Orden
         </button>
-        <a href="{% url 'farmacia:orden_list' %}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>Volver
+        <a href="{% url 'farmacia:orden_list' %}" class="btn btn-surface">
+            <i class="bi bi-arrow-left"></i>Volver
         </a>
     </div>
 </div>
@@ -75,13 +76,11 @@
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         {% if orden.estado == 'pendiente' %}
                             {% if user.rol == 'quimico' or user.rol == 'admin' %}
-                            <form method="post" class="m-0">
-                                {% csrf_token %}
-                                <input type="hidden" name="accion" value="aprobar">
-                                <button type="submit" class="btn btn-primary btn-sm fw-bold" {% if not detalles %}disabled title="Agregue al menos un medicamento antes de aprobar"{% endif %}>
-                                    <i class="bi bi-shield-check me-1"></i>Aprobar Orden
-                                </button>
-                            </form>
+                            <button type="button" class="btn btn-soft-primary btn-sm fw-bold"
+                                    data-bs-toggle="modal" data-bs-target="#modalFirmarOrdenQF"
+                                    {% if not detalles %}disabled title="Agregue al menos un medicamento antes de aprobar"{% endif %}>
+                                <i class="bi bi-pen-fill me-1"></i>Firmar y Aprobar Orden
+                            </button>
                             {% else %}
                             <span class="small text-muted"><i class="bi bi-lock-fill me-1"></i>Pendiente de firma Q.F.</span>
                             {% endif %}
@@ -143,7 +142,7 @@
     <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-sm btn-dark fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAgregarExistente">
-                <i class="bi bi-plus-circle me-1"></i>+ Agregar Fármaco
+                <i class="bi bi-plus-circle me-1"></i>Agregar Fármaco
             </button>
             {% if user.rol == 'admin' or user.rol == 'quimico' %}
             <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAgregarNuevoCatalogo">
@@ -351,14 +350,26 @@
     </div>
     {% endif %}
 
-    <div class="row g-4 mt-2 pt-4 border-top documento-firmas-bloque">
+    <div class="row g-4 mt-2 pt-3 border-top documento-firmas-bloque">
         <div class="col-6 text-center">
+            <div class="firma-render-slot">
+                <span class="firma-cursiva-auto">{{ orden.solicitante.get_full_name|default:orden.solicitante.username }}</span>
+            </div>
             <div class="border-top border-dark mx-auto pt-2" style="max-width: 280px;">
                 <div class="fw-bold small">{{ orden.solicitante.get_full_name }}</div>
                 <div class="text-muted" style="font-size: 0.75rem;">Encargado de Abastecimiento / Bodega CESFAM</div>
             </div>
         </div>
         <div class="col-6 text-center">
+            <div class="firma-render-slot">
+                {% if orden.aprobador_qf and orden.estado != 'pendiente' and orden.estado != 'anulada' %}
+                    {% if orden.firma_qf %}
+                    <img src="{{ orden.firma_qf }}" alt="Firma Q.F. {{ orden.aprobador_qf.get_full_name }}" class="firma-manuscrita-img">
+                    {% else %}
+                    <span class="firma-cursiva-auto">{{ orden.aprobador_qf.get_full_name }}</span>
+                    {% endif %}
+                {% endif %}
+            </div>
             <div class="border-top border-dark mx-auto pt-2" style="max-width: 280px;">
                 {% if orden.aprobador_qf and orden.estado != 'pendiente' and orden.estado != 'anulada' %}
                 <div class="fw-bold small">{{ orden.aprobador_qf.get_full_name }}</div>
@@ -370,6 +381,36 @@
         </div>
     </div>
 </div>
+
+{% if orden.estado == 'pendiente' and user.rol == 'quimico' or orden.estado == 'pendiente' and user.rol == 'admin' %}
+<!-- MODAL FIRMA Q.F. PARA APROBAR ORDEN CENABAST -->
+<div class="modal fade no-print" id="modalFirmarOrdenQF" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-pen-fill text-danger me-2"></i>Firma Técnica Q.F. — Orden {{ orden.numero_orden }}</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="aprobar">
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">
+                        Dibuja tu firma manuscrita para visar y aprobar la orden <strong>{{ orden.numero_orden }}</strong> hacia <strong>{{ orden.proveedor }}</strong>. La firma quedará impresa en el documento oficial.
+                    </p>
+                    {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita Dirección Técnica (Q.F.)" firmante=user.get_full_name|default:user.username requerido=True altura="130" %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam">
+                        <i class="bi bi-shield-check me-1"></i>Firmar y Aprobar Orden
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <!-- MODAL 1: AGREGAR MEDICAMENTO / INSUMO EXISTENTE (SOLO EN BORRADOR) -->
 {% if orden.estado == 'pendiente' %}
@@ -478,11 +519,13 @@
                             <label class="form-label fw-bold small text-primary">Cantidad a Pedir *</label>
                             <input type="number" name="cantidad_solicitada" class="form-control border-primary fw-bold" placeholder="Ej: 400" min="1" required>
                         </div>
-                        <div class="col-md-3 d-flex align-items-end">
-                            <div class="form-check mb-2">
-                                <input type="checkbox" name="es_controlado" class="form-check-input" id="chkModalNuevoCtrl">
-                                <label class="form-check-label small fw-bold text-danger" for="chkModalNuevoCtrl">Medicamento Controlado</label>
-                            </div>
+                        <div class="col-md-3">
+                            <label class="form-label fw-bold small">Control Normativo (D.S. 404/405)</label>
+                            <select name="tipo_control" class="form-select">
+                                {% for val, label in tipos_control %}
+                                <option value="{{ val }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
                     </div>
                 </div>
