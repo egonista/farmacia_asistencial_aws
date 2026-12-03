@@ -363,7 +363,7 @@
 <!-- Fila 4: Gráficos Operacionales o Panel de Carros Clínicos para Personal Clínico -->
 <div class="row g-3">
     {% if user.rol == 'clinico' %}
-    <div class="col-12 col-xl-8">
+    <div class="col-12">
         <div class="card h-100">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span><i class="bi bi-heart-pulse-fill text-danger me-2"></i>Monitoreo de Carros Clínicos (Carro de Paro y Unidosis)</span>
@@ -388,13 +388,13 @@
                                 <td><strong>{{ c.nombre }}</strong></td>
                                 <td><span class="badge {% if c.tipo == 'paro' %}bg-danger{% elif c.tipo == 'procedimientos' %}bg-info text-dark{% else %}bg-primary{% endif %}">{{ c.get_tipo_display }}</span></td>
                                 <td class="small">{{ c.ubicacion_fisica }}</td>
-                                <td>{% if c.requiere_precinto %}<code>{{ c.numero_precinto|default:"Sin precinto" }}</code>{% else %}<span class="text-muted small">No aplica (uso diario)</span>{% endif %}</td>
+                                <td>{% if c.requiere_precinto %}{% if c.numero_precinto %}<code>{{ c.numero_precinto }}</code>{% else %}<span class="text-danger small fw-semibold">Sin precinto</span>{% endif %}{% else %}<span class="text-muted small">No aplica (uso diario)</span>{% endif %}</td>
                                 <td>
                                     <span class="badge {% if c.estado_efectivo == 'completo' %}bg-success{% elif c.estado_efectivo == 'sin_dotacion' %}bg-secondary{% else %}bg-danger{% endif %}">
                                         {{ c.estado_efectivo_display }}
                                     </span>
                                 </td>
-                                <td class="text-end">
+                                <td class="text-end text-nowrap">
                                     <a href="{% url 'carros_clinicos:carro_detalle' c.pk %}" class="btn btn-sm btn-warning text-dark fw-bold">
                                         <i class="bi bi-lightning-charge-fill me-1"></i>Registrar Consumo
                                     </a>
@@ -419,7 +419,7 @@
         </div>
     </div>
     {% endif %}
-    <div class="col-12 col-xl-5 col-xxl-4">
+    <div class="{% if user.rol == 'clinico' %}col-12{% else %}col-12 col-xl-5 col-xxl-4{% endif %}">
         <div class="card p-3 h-100">
             <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart-fill text-danger me-2"></i>Stock por Categoría Farmacológica</h6>
             <div class="dashboard-chart-wrap">
