@@ -219,12 +219,14 @@ if USE_S3:
             'BACKEND': 'storages.backends.s3.S3Storage',
             'OPTIONS': {
                 'location': 'media',
+                'querystring_auth': True,
             },
         },
         'staticfiles': {
             'BACKEND': 'storages.backends.s3.S3Storage',
             'OPTIONS': {
                 'location': 'static',
+                'querystring_auth': False,
             },
         },
     }
