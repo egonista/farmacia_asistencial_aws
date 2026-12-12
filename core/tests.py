@@ -3550,18 +3550,13 @@ class PruebasIntegralesCESFAM(TestCase):
             self.assertEqual(resp_cli.status_code, 302)
             self.assertEqual(self.client.session.get('rol_simulado'), Usuario.Rol.PERSONAL_CLINICO)
 
-        # 3. MODO_SIMULACION_DOCENTE=False (incluso con DEBUG=True) -> restricción estricta solo Administrador real
+        # 3. MODO_SIMULACION_DOCENTE=False (incluso con DEBUG=True) -> deshabilitado para TODOS los roles (403)
         with override_settings(DEBUG=True, MODO_SIMULACION_DOCENTE=False):
-            for usr in (qf, tec, cli):
+            for usr in (adm, qf, tec, cli):
                 self.client.force_login(usr)
                 html = self.client.get(reverse('core:dashboard')).content.decode('utf-8')
                 self.assertNotIn('role-switcher-box', html)
-                self.assertEqual(self.client.get(reverse('core:simular_rol', args=['admin'])).status_code, 403)
-
-            self.client.force_login(adm)
-            html_adm = self.client.get(reverse('core:dashboard')).content.decode('utf-8')
-            self.assertIn('role-switcher-box', html_adm)
-            self.assertEqual(self.client.get(reverse('core:simular_rol', args=['quimico'])).status_code, 302)
+                self.assertEqual(self.client.get(reverse('core:simular_rol', args=['quimico'])).status_code, 403)
 
     def test_impacto_stock_comprobante_ajuste_lote_directo_y_drilldown_dashboard(self):
         """

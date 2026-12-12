@@ -226,9 +226,11 @@
                                         title="Editar datos, sección, estado y contraseña">
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
+                                {% if mostrar_cambio_rapido %}
                                 <a href="{% url 'core:simular_rol' u.rol %}" class="btn btn-sm btn-surface" title="Cambiar a este perfil">
                                     <i class="bi bi-box-arrow-in-right"></i>
                                 </a>
+                                {% endif %}
                                 {% if user.rol == 'admin' and u.pk != user.pk %}
                                 <form method="post" class="m-0"
                                       data-confirm="{% if u.is_active %}¿Desactivar la cuenta de {{ u.get_full_name|default:u.username }}? No podrá iniciar sesión hasta reactivarla.{% else %}¿Reactivar la cuenta de {{ u.get_full_name|default:u.username }} para permitir su acceso al sistema?{% endif %}"

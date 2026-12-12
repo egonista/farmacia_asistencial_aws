@@ -84,10 +84,9 @@ assert res_bkp.status_code == 200 and len(res_bkp.json()) > 0, "Respaldo BD JSON
 for url in ('/controlados/libro/', '/dispensacion/dispensar/'):
     assert client.get(url).status_code == 403, f"Admin debe recibir 403 en {url}"
 
-# /simular-rol/ permitido para Admin real (302)
-assert client.get('/simular-rol/quimico/').status_code == 302, "Admin debe poder usar /simular-rol/quimico/"
-assert client.get('/simular-rol/admin/').status_code == 302, "Admin debe poder volver a /simular-rol/admin/"
-print("[OK] Rol 1 (Administrador): Dashboard, Usuarios, Escenarios CRUD, Banco Pacientes, Reportes (Excel/PDF), APIs y /simular-rol/ -> OK | Bloqueos 403 -> OK")
+# /simular-rol/ deshabilitado con MODO_SIMULACION_DOCENTE=False (403 incluso para Admin)
+assert client.get('/simular-rol/quimico/').status_code == 403, "Con MODO_SIMULACION_DOCENTE=False /simular-rol/ debe devolver 403"
+print("[OK] Rol 1 (Administrador): Dashboard, Usuarios, Escenarios CRUD, Banco Pacientes, Reportes (Excel/PDF) y APIs -> OK | Bloqueos 403 (/simular-rol/, controlados, ventanilla) -> OK")
 
 # ============================================================
 # ROL 2: QUÍMICO FARMACÉUTICO

@@ -110,8 +110,8 @@ def simular_rol(request, rol_key):
     """
     Selector rápido de 1-Clic para alternar entre los 4 perfiles sanitarios durante la simulación.
     Exige siempre sesión autenticada (nunca permite acceso anónimo directo).
-    - Por defecto (MODO_SIMULACION_DOCENTE=False): solo el Administrador real autenticado puede
-      alternar entre roles y volver a Administrador (403 al resto).
+    - Por defecto (MODO_SIMULACION_DOCENTE=False): deshabilitado para todos los roles (403),
+      exigiendo autenticación real por cada cuenta.
     - Si MODO_SIMULACION_DOCENTE=True en .env: permite cambiar entre roles a usuarios autenticados.
     """
     if not request.user.is_authenticated:
@@ -119,16 +119,11 @@ def simular_rol(request, rol_key):
 
     modo_libre = bool(getattr(settings, 'MODO_SIMULACION_DOCENTE', False))
     if not modo_libre:
-        es_admin_real = bool(
-            request.user.rol == Usuario.Rol.ADMINISTRADOR
-            or request.session.get('is_real_admin') is True
+        return denegar_acceso(
+            request,
+            motivo='El cambio rápido de rol se encuentra deshabilitado por política de seguridad. Inicie sesión con las credenciales reales de cada cuenta.',
+            roles_autorizados=()
         )
-        if not es_admin_real:
-            return denegar_acceso(
-                request,
-                motivo='Solo el Administrador (Docente / Coordinador del simulador) está autorizado para utilizar el selector de cambio rápido de rol.',
-                roles_autorizados=('admin',)
-            )
 
     orig_admin_id = request.session.get('original_admin_id')
     era_admin = (

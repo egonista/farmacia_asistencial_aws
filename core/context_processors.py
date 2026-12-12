@@ -30,12 +30,7 @@ def global_context(request):
         try:
             context['usuario_rol'] = request.user.get_rol_display()
             context['usuario_nombre_completo'] = request.user.get_full_name()
-            if modo_sim:
-                context['mostrar_cambio_rapido'] = True
-            else:
-                context['mostrar_cambio_rapido'] = bool(
-                    request.user.rol == 'admin' or request.session.get('is_real_admin') is True
-                )
+            context['mostrar_cambio_rapido'] = modo_sim
         except Exception:
             context['mostrar_cambio_rapido'] = modo_sim
     else:
