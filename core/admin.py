@@ -48,6 +48,15 @@ class AuditoriaInmutableAdmin(admin.ModelAdmin):
     search_fields = ('usuario_username', 'accion', 'entidad_afectada')
     readonly_fields = ('timestamp', 'ip_origen', 'usuario', 'usuario_username', 'rol', 'accion', 'entidad_afectada', 'valores_anteriores', 'valores_nuevos')
 
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
 
 @admin.register(AlertaSistema)
 class AlertaSistemaAdmin(admin.ModelAdmin):

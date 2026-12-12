@@ -50,10 +50,7 @@ def login_view(request):
     if request.user.is_authenticated:
         return redirect('core:dashboard')
 
-    mostrar_acceso_rapido = bool(
-        getattr(settings, 'DEBUG', False)
-        or getattr(settings, 'MODO_SIMULACION_DOCENTE', False)
-    )
+    mostrar_acceso_rapido = bool(getattr(settings, 'MODO_SIMULACION_DOCENTE', False))
 
     if request.method == 'POST':
         acceso_rapido_rol = request.POST.get('acceso_rapido_rol', '').strip()
@@ -413,10 +410,10 @@ def dashboard(request):
         'dispensaciones_hoy': dispensaciones_hoy,
         'dispensaciones_semana': dispensaciones_semana,
         'total_pacientes': total_pacientes,
-        'grafico_labels': json.dumps(grafico_labels),
-        'grafico_valores': json.dumps(grafico_valores),
-        'cat_labels': json.dumps(cat_labels),
-        'cat_valores': json.dumps(cat_valores),
+        'grafico_labels': grafico_labels,
+        'grafico_valores': grafico_valores,
+        'cat_labels': cat_labels,
+        'cat_valores': cat_valores,
         'alertas_recientes': alertas_recientes,
         'auditoria_reciente': auditoria_reciente,
         'lotes_criticos_fefo': lotes_criticos_fefo,
@@ -609,7 +606,11 @@ def paciente_detalle(request, pk):
 
         elif accion == 'inscribir_ges':
             hoy = date.today()
-            pat = get_object_or_404(PatologiaGES, pk=request.POST.get('patologia_id'))
+            pat_id_raw = (request.POST.get('patologia_id') or '').strip()
+            if not pat_id_raw.isdigit():
+                messages.error(request, 'Debe seleccionar una patología GES válida.')
+                return redirect('core:paciente_detalle', pk=paciente.pk)
+            pat = get_object_or_404(PatologiaGES, pk=int(pat_id_raw), activa=True)
             insc, created = InscripcionGES.objects.get_or_create(
                 paciente=paciente,
                 patologia=pat,
@@ -622,6 +623,9 @@ def paciente_detalle(request, pk):
             )
             if not created:
                 insc.activa = True
+                if insc.fecha_fin_periodo < hoy:
+                    insc.fecha_inicio_periodo = hoy
+                    insc.fecha_fin_periodo = hoy + timedelta(days=365)
                 insc.save()
             registrar_auditoria(
                 request.user,
@@ -644,13 +648,18 @@ def paciente_detalle(request, pk):
     })
 
 
+@login_required
 def api_validar_rut(request):
-    """API endpoint para validar RUT vía AJAX (y opcionalmente verificar duplicado en pacientes)."""
+    """API endpoint para validar RUT vía AJAX (consulta duplicado solo a roles autorizados)."""
     rut = request.GET.get('rut', '')
     es_valido = validar_rut(rut)
     formateado = formatear_rut(rut) if es_valido else None
     duplicado = False
-    if es_valido and request.GET.get('check_paciente') == '1':
+    if (
+        es_valido
+        and request.GET.get('check_paciente') == '1'
+        and request.user.rol in ('admin', 'quimico', 'tecnico')
+    ):
         duplicado = Paciente.objects.filter(rut=formateado).exists()
     return JsonResponse({
         'rut': rut,
@@ -712,7 +721,24 @@ _AUDITORIA_ETIQUETAS = {
     'items_sugeridos': 'Ítems sugeridos',
     'lotes_ingresados': 'Lotes ingresados',
     'con_historial': 'Con historial previo',
+    'folio_controlados': 'Folio Libro Controlados',
+    'folios_controlados': 'Folios Libro Controlados',
+    'receta': 'N° de receta',
+    'quimico_responsable': 'Q.F. responsable',
+    'origen': 'Origen del movimiento',
+    'firma_registrada': 'Firma digital Q.F.',
+    'password_actualizada': 'Contraseña actualizada',
+    'pin_actualizado': 'PIN Controlados actualizado',
+    'pin_personalizado': 'PIN Controlados personalizado',
+    'cantidad_por_cuota': 'Unidades por cuota',
+    'cuotas_autorizadas': 'Cuotas anuales autorizadas',
+    'fecha_fin_periodo': 'Vigencia GES hasta',
 }
+
+
+def _pin_qf_por_defecto():
+    """PIN de respaldo para Q.F. si no se especifica uno personalizado ni SEED_QF_PIN en entorno."""
+    return os.environ.get('SEED_QF_PIN', '').strip() or '123456'
 
 _AUDITORIA_VALORES = {
     'admin': 'Administrador',
@@ -1066,6 +1092,7 @@ def descargar_respaldo_bd(request):
     call_command(
         'dumpdata',
         'core', 'farmacia', 'dispensacion', 'ges', 'controlados', 'carros_clinicos',
+        exclude=['core.Usuario'],
         indent=2,
         stdout=buf,
     )
@@ -1079,6 +1106,7 @@ def descargar_respaldo_bd(request):
     )
     response = HttpResponse(contenido, content_type='application/json; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="{nombre_archivo}"'
+    response['Cache-Control'] = 'no-store'
     return response
 
 
@@ -1351,7 +1379,7 @@ def usuario_list(request):
                         rol_ant = u_obj.rol
                         u_obj.rol = nuevo_rol
                         if nuevo_rol == Usuario.Rol.QUIMICO_FARMACEUTICO and not u_obj.pin_seguridad:
-                            u_obj.pin_seguridad = make_password('123456')
+                            u_obj.pin_seguridad = make_password(_pin_qf_por_defecto())
                         u_obj.save()
                         afectados.append({'username': u_obj.username, 'rol_anterior': rol_ant, 'rol_nuevo': nuevo_rol})
                     registrar_auditoria(
@@ -1400,9 +1428,13 @@ def usuario_list(request):
             nuevo_rol = request.POST.get('rol', u_target.rol).strip()
             estado_edit = request.POST.get('estado', '').strip()
             nueva_password = request.POST.get('nueva_password', '').strip()
+            nuevo_pin = request.POST.get('nuevo_pin_seguridad', '').strip()
 
             if not first_name_edit or not last_name_edit:
                 messages.error(request, 'Los campos Nombres y Apellidos son obligatorios.')
+                return redirect('core:usuario_list')
+            if nuevo_pin and len(nuevo_pin) < 4:
+                messages.error(request, 'El PIN de firma de controlados debe tener al menos 4 caracteres.')
                 return redirect('core:usuario_list')
             if not validar_rut(rut_edit):
                 messages.error(request, 'El RUT ingresado al editar el usuario no es válido.')
@@ -1457,8 +1489,13 @@ def usuario_list(request):
                 if u_target.pk != request.user.pk and estado_edit in ('activo', 'inactivo'):
                     u_target.is_active = (estado_edit == 'activo')
                     u_target.activo_sistema = u_target.is_active
-                if u_target.rol == Usuario.Rol.QUIMICO_FARMACEUTICO and not u_target.pin_seguridad:
-                    u_target.pin_seguridad = make_password('123456')
+                pin_cambiado = False
+                if u_target.rol == Usuario.Rol.QUIMICO_FARMACEUTICO:
+                    if nuevo_pin:
+                        u_target.pin_seguridad = make_password(nuevo_pin)
+                        pin_cambiado = True
+                    elif not u_target.pin_seguridad:
+                        u_target.pin_seguridad = make_password(_pin_qf_por_defecto())
                 password_cambiada = False
                 if nueva_password:
                     u_target.set_password(nueva_password)
@@ -1480,9 +1517,15 @@ def usuario_list(request):
                         'rol': u_target.rol,
                         'activo': u_target.is_active,
                         'password_actualizada': password_cambiada,
+                        'pin_actualizado': pin_cambiado,
                     }
                 )
-                extra_msg = ' (incluyendo actualización de contraseña)' if password_cambiada else ''
+                cambios_seg = []
+                if password_cambiada:
+                    cambios_seg.append('contraseña')
+                if pin_cambiado:
+                    cambios_seg.append('PIN de controlados')
+                extra_msg = f' (incluyendo actualización de {" y ".join(cambios_seg)})' if cambios_seg else ''
                 messages.success(request, f'Datos de {u_target.get_full_name()} actualizados correctamente{extra_msg}.')
             except Exception as e:
                 messages.error(request, f'No fue posible actualizar el usuario: {e}')
@@ -1516,6 +1559,7 @@ def usuario_list(request):
         seccion_raw = request.POST.get('seccion', '').strip()[:60]
         rol_nuevo = request.POST.get('rol', Usuario.Rol.TECNICO_FARMACIA).strip()
         usar_rut_pass = request.POST.get('usar_rut_como_password') == 'on'
+        pin_inicial = request.POST.get('pin_seguridad', '').strip()
 
         email_error = None
         if email:
@@ -1539,6 +1583,8 @@ def usuario_list(request):
             messages.error(request, f'El nombre de usuario "{username}" ya se encuentra registrado.')
         elif Usuario.objects.filter(rut=formatear_rut(rut)).exists():
             messages.error(request, f'Ya existe un funcionario registrado con el RUT {formatear_rut(rut)}.')
+        elif rol_nuevo == Usuario.Rol.QUIMICO_FARMACEUTICO and pin_inicial and len(pin_inicial) < 4:
+            messages.error(request, 'El PIN de firma de controlados debe tener al menos 4 caracteres.')
         else:
             password_final = limpiar_rut(rut) if usar_rut_pass else request.POST.get('password', '').strip()
             if not password_final:
@@ -1565,7 +1611,7 @@ def usuario_list(request):
                         rol=rol_nuevo,
                     )
                     if nuevo_usr.rol == Usuario.Rol.QUIMICO_FARMACEUTICO:
-                        nuevo_usr.pin_seguridad = make_password('123456')
+                        nuevo_usr.pin_seguridad = make_password(pin_inicial or _pin_qf_por_defecto())
                         nuevo_usr.save(update_fields=['pin_seguridad'])
                     registrar_auditoria(
                         request.user,
@@ -1578,6 +1624,9 @@ def usuario_list(request):
                             'seccion': nuevo_usr.seccion,
                             'rol': nuevo_usr.rol,
                             'password_desde_rut': usar_rut_pass,
+                            'pin_personalizado': bool(
+                                nuevo_usr.rol == Usuario.Rol.QUIMICO_FARMACEUTICO and pin_inicial
+                            ),
                         }
                     )
                     extra_pwd = ' (contraseña inicial = RUT sin puntos ni guion)' if usar_rut_pass else ''
@@ -2077,7 +2126,7 @@ def usuario_importar_curso(request):
                     rol=reg['rol'],
                 )
                 if nuevo_usr.rol == Usuario.Rol.QUIMICO_FARMACEUTICO:
-                    nuevo_usr.pin_seguridad = make_password('123456')
+                    nuevo_usr.pin_seguridad = make_password(_pin_qf_por_defecto())
                     nuevo_usr.save(update_fields=['pin_seguridad'])
                 creados.append(nuevo_usr.username)
                 if sec_final:
@@ -2115,14 +2164,9 @@ def api_health(request):
         with connection.cursor() as cursor:
             cursor.execute('SELECT 1')
             cursor.fetchone()
-        vendor = 'PostgreSQL' if connection.vendor == 'postgresql' else connection.vendor.upper()
-        db_name = str(connection.settings_dict.get('NAME', ''))
-        if connection.vendor == 'sqlite':
-            db_name = os.path.basename(db_name) or 'sqlite3'
         return JsonResponse({
             'status': 'HEALTHY',
             'service': 'CESFAM Farmacia Asistencial APS',
-            'database': f'{vendor} ({db_name})',
             'db_connected': True,
             'fefo_engine': 'ACTIVE',
             'copago': 0,
@@ -2380,11 +2424,11 @@ def escenario_crear(request):
             return render(request, 'core/escenario_form.html', _contexto_formulario_escenario(form_data=request.POST))
 
         if EscenarioSimulacion.objects.filter(nombre__iexact=nombre).exists():
-            messages.error(request, f'Ya existe un escenario con el nombre "{nombre}". Elige un nombre único.')
+            messages.error(request, f'Ya existe un escenario con el nombre "{nombre}". Elija un nombre único.')
             return render(request, 'core/escenario_form.html', _contexto_formulario_escenario(form_data=request.POST))
 
         if simular_quiebre and medicamento_quiebre is None:
-            messages.error(request, 'Selecciona un fármaco del arsenal para simular el quiebre de stock.')
+            messages.error(request, 'Seleccione un fármaco del arsenal para simular el quiebre de stock.')
             return render(request, 'core/escenario_form.html', _contexto_formulario_escenario(form_data=request.POST))
 
         incidencias_aplicadas = []
@@ -2486,7 +2530,7 @@ def escenario_editar(request, pk):
             )
 
         if simular_quiebre and medicamento_quiebre is None:
-            messages.error(request, 'Selecciona un fármaco del arsenal para simular el quiebre de stock.')
+            messages.error(request, 'Seleccione un fármaco del arsenal para simular el quiebre de stock.')
             return render(
                 request,
                 'core/escenario_form.html',
@@ -2672,7 +2716,7 @@ def escenario_duplicar(request, pk):
 
     messages.success(
         request,
-        f'Escenario duplicado como "{copia.nombre}". Puedes editarlo o activarlo cuando lo necesites.'
+        f'Escenario duplicado como "{copia.nombre}". Puede editarlo o activarlo cuando lo necesite.'
     )
     return redirect('core:escenario_list')
 

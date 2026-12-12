@@ -189,7 +189,7 @@
             <div class="card-body">
                 <i class="bi bi-easel2 fs-1 text-muted d-block mb-2"></i>
                 <h6 class="fw-bold">Aún no hay escenarios de simulación configurados</h6>
-                <p class="text-muted small mb-3">Crea tu primer escenario para agrupar pacientes y recetas para un taller o evaluación.</p>
+                <p class="text-muted small mb-3">Cree su primer escenario para agrupar pacientes y recetas para un taller o evaluación.</p>
                 <a href="{% url 'core:escenario_crear' %}" class="btn btn-cesfam btn-sm">
                     <i class="bi bi-plus-circle me-1"></i>Nuevo Escenario
                 </a>
@@ -211,7 +211,7 @@
                 {% csrf_token %}
                 <div class="modal-body">
                     <p class="small mb-2">
-                        ¿Deseas restaurar las <strong id="restaurarRecetasCount">0</strong> receta(s) vinculadas al escenario
+                        ¿Desea restaurar las <strong id="restaurarRecetasCount">0</strong> receta(s) vinculadas al escenario
                         <strong id="restaurarEscenarioNombre"></strong>?
                     </p>
                     <ul class="small text-muted mb-3">
@@ -248,7 +248,7 @@
                 {% csrf_token %}
                 <div class="modal-body">
                     <p class="small text-muted mb-3">
-                        Crea un nuevo paciente y una receta pendiente directamente dentro de
+                        Cree un nuevo paciente y una receta pendiente directamente dentro de
                         <strong id="inyectarEscenarioNombre" class="text-dark"></strong>.
                         El nuevo caso aparecerá automáticamente en las pantallas abiertas de Técnico y Q.F. en pocos segundos.
                     </p>
@@ -338,7 +338,7 @@
                 {% csrf_token %}
                 <div class="modal-body">
                     <p class="small mb-2">
-                        ¿Confirmas la eliminación del escenario <strong id="eliminarEscenarioNombre"></strong>?
+                        ¿Confirma la eliminación del escenario <strong id="eliminarEscenarioNombre"></strong>?
                     </p>
                     <div class="alert alert-light border py-2 small mb-0 text-muted">
                         <i class="bi bi-shield-check text-success me-1"></i>

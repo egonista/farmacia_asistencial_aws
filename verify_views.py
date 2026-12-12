@@ -7,6 +7,7 @@ import json
 import django
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+os.environ.setdefault('DJANGO_SECRET_KEY', 'verify-views-smoke-test-only-key-0123456789abcdef0123456789')
 django.setup()
 
 from django.test import Client
@@ -14,7 +15,7 @@ from core.models import Usuario
 from carros_clinicos.models import CarroClinico
 from farmacia.models import OrdenAbastecimiento
 
-client = Client()
+client = Client(HTTP_HOST='localhost')
 
 # 1. Login page
 r = client.get('/login/')

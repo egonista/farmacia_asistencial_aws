@@ -38,6 +38,11 @@
                 <i class="bi bi-shield-check me-1"></i>Cuotas GES
             </a>
         </li>
+        <li class="nav-item">
+            <a class="nav-link text-muted fw-semibold" href="{% url 'ges:patologia_list' %}">
+                <i class="bi bi-basket2 me-1"></i>Patologías y Canastas GES
+            </a>
+        </li>
         {% if user.rol == 'admin' or user.rol == 'quimico' %}
         <li class="nav-item">
             <a class="nav-link text-muted fw-semibold" href="{% url 'core:medico_list' %}">

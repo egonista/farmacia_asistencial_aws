@@ -11,3 +11,12 @@ class LibroControladosAdmin(admin.ModelAdmin):
     list_filter = ('tipo_movimiento', 'verificacion_2fa', 'medicamento')
     search_fields = ('folio', 'medicamento__nombre_generico', 'paciente__rut')
     readonly_fields = ('folio', 'fecha_registro')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

@@ -271,13 +271,21 @@
                         </span>
                     </a>
 
-                    <!-- 2. Dispensación -->
+                    <!-- 2. Dispensación / Recetas y Entregas -->
                     {% if user.tiene_permiso_dispensacion %}
                     <a href="{% url 'dispensacion:dispensar' %}"
                        class="sidebar-nav-link {% if '/dispensacion/' in request.path %}active{% endif %}">
                         <span class="d-flex align-items-center gap-3">
                             <i class="bi bi-clipboard2-check-fill fs-6"></i>
                             <span class="nav-title">Dispensación</span>
+                        </span>
+                    </a>
+                    {% elif user.rol == 'admin' %}
+                    <a href="{% url 'dispensacion:receta_list' %}"
+                       class="sidebar-nav-link {% if '/dispensacion/' in request.path %}active{% endif %}">
+                        <span class="d-flex align-items-center gap-3">
+                            <i class="bi bi-file-earmark-medical-fill fs-6"></i>
+                            <span class="nav-title">Recetas y Entregas</span>
                         </span>
                     </a>
                     {% endif %}

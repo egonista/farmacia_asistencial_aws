@@ -4,51 +4,129 @@
 <div class="page-header">
     <div class="page-title-group">
         <h1 class="page-title"><i class="bi bi-shield-check"></i>Inscripción GES: {{ inscripcion.patologia.nombre }}</h1>
-        <p class="page-subtitle">Control de cuotas autorizadas versus entregadas para el paciente</p>
+        <p class="page-subtitle">Control de vigencia anual, canasta oficial e historial de cuotas entregadas en farmacia</p>
     </div>
     <div class="page-actions">
+        <a href="{% url 'ges:verificar_ges' inscripcion.paciente.pk %}" class="btn btn-soft-primary">
+            <i class="bi bi-shield-check me-1"></i>Ver Todas sus Coberturas
+        </a>
         <a href="{% url 'ges:inscripcion_list' %}" class="btn btn-surface">
-            <i class="bi bi-arrow-left"></i>Volver a la lista
+            <i class="bi bi-arrow-left me-1"></i>Volver a la lista
         </a>
     </div>
 </div>
+
+    {% if periodo_vencido %}
+    <div class="alert alert-warning border-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <i class="bi bi-calendar-x-fill me-2"></i>
+            <strong>Período GES vencido:</strong> La vigencia anual expiró el <strong>{{ inscripcion.fecha_fin_periodo|date:"d/m/Y" }}</strong>. La Ventanilla bloqueará despachos GES hasta renovar la vigencia.
+        </div>
+        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+        <form method="post" action="{% url 'ges:inscripcion_gestionar' inscripcion.pk %}" class="d-inline">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="renovar_periodo">
+            <button type="submit" class="btn btn-sm btn-warning fw-bold">
+                <i class="bi bi-arrow-repeat me-1"></i>Renovar Período (+1 Año)
+            </button>
+        </form>
+        {% endif %}
+    </div>
+    {% elif not inscripcion.activa %}
+    <div class="alert alert-secondary d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <i class="bi bi-pause-circle-fill me-2"></i>
+            <strong>Inscripción suspendida (inactiva):</strong> Esta garantía GES no aplica automáticamente en Ventanilla mientras permanezca inactiva.
+        </div>
+    </div>
+    {% endif %}
 
     <div class="row g-4">
         <div class="col-md-4">
             <div class="card p-4 shadow-sm border-0">
                 <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">Información del Paciente</h6>
-                <p class="mb-2"><strong>Paciente:</strong> {{ inscripcion.paciente.nombre_completo }}</p>
+                <p class="mb-2"><strong>Paciente:</strong> <a href="{% url 'core:paciente_detalle' inscripcion.paciente.pk %}">{{ inscripcion.paciente.nombre_completo }}</a></p>
                 <p class="mb-2"><strong>RUT:</strong> <code>{{ inscripcion.paciente.rut }}</code></p>
                 <p class="mb-2"><strong>Previsión:</strong> <span class="badge bg-primary">{{ inscripcion.paciente.get_prevision_display }}</span></p>
                 <p class="mb-2"><strong>Condición:</strong> {% if inscripcion.paciente.cronico %}<span class="badge bg-warning text-dark">Paciente Crónico</span>{% else %}<span class="badge bg-secondary">Estándar</span>{% endif %}</p>
-                
+
                 <h6 class="fw-bold text-dark border-bottom pb-2 mt-4 mb-3">Vigencia del Tratamiento</h6>
+                <p class="mb-2"><strong>Código GES:</strong> <span class="badge bg-dark">{{ inscripcion.patologia.codigo }}</span></p>
                 <p class="mb-2"><strong>Inscripción:</strong> {{ inscripcion.fecha_inscripcion|date:"d/m/Y" }}</p>
                 <p class="mb-2"><strong>Inicio Período:</strong> {{ inscripcion.fecha_inicio_periodo|date:"d/m/Y" }}</p>
                 <p class="mb-2"><strong>Fin Período:</strong> {{ inscripcion.fecha_fin_periodo|date:"d/m/Y" }}</p>
-                <p class="mb-0"><strong>Estado:</strong> {% if inscripcion.activa %}<span class="badge bg-success">Activa</span>{% else %}<span class="badge bg-danger">Inactiva</span>{% endif %}</p>
+                <p class="mb-3">
+                    <strong>Estado:</strong>
+                    {% if not inscripcion.activa %}
+                    <span class="badge bg-secondary">Suspendida</span>
+                    {% elif periodo_vencido %}
+                    <span class="badge bg-warning text-dark">Período Vencido</span>
+                    {% else %}
+                    <span class="badge bg-success">Activa y Vigente</span>
+                    {% endif %}
+                </p>
+
+                {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                <div class="border-top pt-3 d-grid gap-2">
+                    <form method="post" action="{% url 'ges:inscripcion_gestionar' inscripcion.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="renovar_periodo">
+                        <button type="submit" class="btn btn-sm btn-outline-primary w-100">
+                            <i class="bi bi-calendar-plus me-1"></i>Renovar Vigencia (+1 Año)
+                        </button>
+                    </form>
+                    <form method="post" action="{% url 'ges:inscripcion_gestionar' inscripcion.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="toggle_estado">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary w-100">
+                            {% if inscripcion.activa %}
+                            <i class="bi bi-pause-circle me-1"></i>Suspender Inscripción
+                            {% else %}
+                            <i class="bi bi-play-circle me-1"></i>Reactivar Inscripción
+                            {% endif %}
+                        </button>
+                    </form>
+                    {% if not historial_cuotas %}
+                    <form method="post" action="{% url 'ges:inscripcion_gestionar' inscripcion.pk %}" onsubmit="return confirm('¿Eliminar esta inscripción GES sin cuotas registradas?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="eliminar">
+                        <button type="submit" class="btn btn-sm btn-outline-danger w-100">
+                            <i class="bi bi-trash me-1"></i>Eliminar Inscripción
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
             </div>
         </div>
 
         <div class="col-md-8">
             <div class="card shadow-sm border-0 mb-4">
-                <div class="card-header bg-white py-3">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 fw-bold"><i class="bi bi-basket2 text-primary me-2"></i>Canasta Farmacológica Oficial y Saldo de Cuotas</h6>
+                    {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                    <a href="{% url 'ges:patologia_list' %}" class="btn btn-sm btn-surface py-0">Configurar Canasta</a>
+                    {% endif %}
                 </div>
                 <div class="card-body">
                     {% for item in canastas_info %}
-                    <div class="border rounded p-3 mb-3 {% if not item.tiene_saldo %}bg-light border-danger{% endif %}">
+                    <div class="border rounded p-3 mb-3 {% if not item.puede_despachar %}bg-light border-danger{% endif %}">
                         <div class="d-flex justify-content-between align-items-start mb-2">
                             <div>
                                 <h6 class="fw-bold mb-1">{{ item.canasta.medicamento.nombre_generico }} {{ item.canasta.medicamento.concentracion }}</h6>
                                 <span class="badge bg-secondary">{{ item.canasta.medicamento.forma_farmaceutica }}</span>
-                                <span class="text-muted small ms-2">Dosis por cuota: <strong>{{ item.canasta.cantidad_por_cuota }}</strong> {{ item.canasta.medicamento.get_unidad_medida_display }}</span>
+                                <span class="text-muted small ms-2">
+                                    Tope por cuota: <strong>{{ item.canasta.cantidad_por_cuota }}</strong> {{ item.canasta.medicamento.get_unidad_medida_display }}
+                                    &middot; Total anual: <strong>{{ item.total_anual }}</strong> {{ item.canasta.medicamento.get_unidad_medida_display }}
+                                </span>
                             </div>
                             <div>
-                                {% if item.tiene_saldo %}
+                                {% if item.puede_despachar %}
                                 <span class="badge bg-success fs-6"><i class="bi bi-check-circle me-1"></i>Con Saldo</span>
-                                {% else %}
+                                {% elif not item.tiene_saldo %}
                                 <span class="badge bg-danger fs-6"><i class="bi bi-x-circle me-1"></i>Cuotas Agotadas</span>
+                                {% else %}
+                                <span class="badge bg-warning text-dark fs-6"><i class="bi bi-calendar-x me-1"></i>No Vigente</span>
                                 {% endif %}
                             </div>
                         </div>
@@ -56,15 +134,18 @@
                         <div class="row align-items-center mt-3">
                             <div class="col-md-8">
                                 <div class="progress" style="height: 20px;">
-                                    <div class="progress-bar {% if not item.tiene_saldo %}bg-danger{% else %}bg-primary{% endif %}" role="progressbar" 
+                                    <div class="progress-bar {% if not item.tiene_saldo %}bg-danger{% else %}bg-primary{% endif %}" role="progressbar"
                                          style="width: {% widthratio item.cuotas_usadas item.canasta.cuotas_autorizadas 100 %}%;"
                                          aria-valuenow="{{ item.cuotas_usadas }}" aria-valuemin="0" aria-valuemax="{{ item.canasta.cuotas_autorizadas }}">
                                         {{ item.cuotas_usadas }} / {{ item.canasta.cuotas_autorizadas }} cuotas entregadas
                                     </div>
                                 </div>
+                                <div class="small text-muted mt-1">
+                                    Unidades retiradas en este ciclo: <strong>{{ item.unidades_entregadas }}</strong> / {{ item.total_anual }} {{ item.canasta.medicamento.get_unidad_medida_display }}.
+                                </div>
                             </div>
                             <div class="col-md-4 text-md-end mt-2 mt-md-0">
-                                <span class="small text-muted">Disponibles:</span>
+                                <span class="small text-muted">Cuotas disponibles:</span>
                                 <strong class="fs-5 {% if item.cuotas_restantes > 0 %}text-success{% else %}text-danger{% endif %}">{{ item.cuotas_restantes }}</strong>
                                 <span class="small text-muted">/ {{ item.canasta.cuotas_autorizadas }}</span>
                             </div>
@@ -77,7 +158,58 @@
                         </div>
                         {% endif %}
                     </div>
+                    {% empty %}
+                    <p class="text-muted small mb-0">
+                        Esta patología aún no tiene medicamentos configurados en su canasta.
+                        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                        <a href="{% url 'ges:patologia_list' %}">Configúrelos en Patologías y Canastas GES</a>.
+                        {% endif %}
+                    </p>
                     {% endfor %}
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-white py-3">
+                    <h6 class="mb-0 fw-bold"><i class="bi bi-clock-history text-danger me-2"></i>Historial de Cuotas Entregadas</h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-cesfam table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Cuota</th>
+                                    <th>Medicamento</th>
+                                    <th>Cantidad</th>
+                                    <th>Fecha Entrega</th>
+                                    <th>Receta / Dispensación</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for c in historial_cuotas %}
+                                <tr>
+                                    <td><span class="badge bg-dark">Cuota {{ c.numero_cuota }}/{{ c.canasta.cuotas_autorizadas }}</span></td>
+                                    <td class="small fw-semibold">{{ c.canasta.medicamento.nombre_generico }} {{ c.canasta.medicamento.concentracion }}</td>
+                                    <td class="small"><strong>{{ c.cantidad_entregada }}</strong> {{ c.canasta.medicamento.get_unidad_medida_display }}</td>
+                                    <td class="small text-muted text-nowrap">{{ c.fecha_entrega|date:"d/m/Y H:i" }}</td>
+                                    <td class="small">
+                                        {% if c.dispensacion and c.dispensacion.receta %}
+                                        <a href="{% url 'dispensacion:receta_detalle' c.dispensacion.receta.pk %}"><code>{{ c.dispensacion.receta.numero_receta }}</code></a>
+                                        {% else %}
+                                        <span class="text-muted">Registro previo del ciclo</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-3 small">
+                                        Aún no se registran entregas de cuotas para esta inscripción. Se descontarán automáticamente al dispensar en Ventanilla.
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

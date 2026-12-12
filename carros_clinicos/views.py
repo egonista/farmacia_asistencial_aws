@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from .models import CarroClinico, PlantillaItemCarro, ConsumoCarroClinico, ReposicionCarro
 from farmacia.models import Medicamento, Lote, MovimientoStock
-from core.utils import registrar_auditoria
+from core.utils import registrar_auditoria, registrar_auditoria_libro_controlados
 from core.decorators import rol_requerido, denegar_acceso
 
 
@@ -531,7 +531,7 @@ def reponer_carro(request, pk):
                         if request.user.rol == 'quimico'
                         else (Usuario.objects.filter(rol=Usuario.Rol.QUIMICO_FARMACEUTICO, is_active=True).first() or request.user)
                     )
-                    LibroControlados.objects.create(
+                    reg_ctrl = LibroControlados.objects.create(
                         folio=LibroControlados.siguiente_folio(),
                         medicamento=lote.medicamento,
                         lote=lote,
@@ -543,6 +543,7 @@ def reponer_carro(request, pk):
                         verificacion_2fa=(request.user.rol == 'quimico'),
                         observaciones=motivo_mov,
                     )
+                    registrar_auditoria_libro_controlados(request.user, reg_ctrl, f'Reposición {carro.nombre}')
 
                 ReposicionCarro.objects.create(
                     carro=carro,

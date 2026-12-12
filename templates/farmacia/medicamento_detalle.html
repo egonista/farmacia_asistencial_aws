@@ -100,7 +100,7 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-box-seam text-danger me-2"></i>Lotes Registrados (Ordenados por Vencimiento Más Próximo)</span>
                 {% if user.rol == 'quimico' or user.rol == 'admin' %}
-                <span class="small text-muted">Puedes ajustar manualmente el stock o vencimiento de cualquier lote</span>
+                <span class="small text-muted">Puede ajustar manualmente el stock o vencimiento de cualquier lote</span>
                 {% else %}
                 <span class="small text-muted"><i class="bi bi-lock-fill me-1"></i>Ajustes manuales de stock/vencimiento reservados a Dirección Técnica (Q.F.)</span>
                 {% endif %}

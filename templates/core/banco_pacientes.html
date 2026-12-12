@@ -5,7 +5,7 @@
 <div class="page-header">
     <div class="page-title-group">
         <h1 class="page-title"><i class="bi bi-folder2-open"></i>Banco de Pacientes (Archivo General)</h1>
-        <p class="page-subtitle">Repositorio completo de casos clínicos del CESFAM: revisa fichas, crea pacientes libres y asígnalos a cualquier escenario</p>
+        <p class="page-subtitle">Repositorio completo de casos clínicos del CESFAM: revise fichas, cree pacientes libres y asígnelos a cualquier escenario</p>
     </div>
     <div class="page-actions">
         <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalNuevoPacienteLibre">
@@ -178,7 +178,7 @@
                 <input type="hidden" name="next_query" value="{{ request.GET.urlencode }}">
                 <div class="modal-body">
                     <p class="small text-muted mb-2">
-                        Selecciona los escenarios donde participará <strong id="asignarPacienteNombre" class="text-dark"></strong>:
+                        Seleccione los escenarios donde participará <strong id="asignarPacienteNombre" class="text-dark"></strong>:
                     </p>
                     <div class="border rounded p-2 d-flex flex-column gap-2">
                         {% for esc in escenarios_todos %}

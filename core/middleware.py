@@ -35,7 +35,7 @@ class SecurityHeadersMiddleware:
 
 
 class AuditMiddleware:
-    """Middleware que registra acciones de escritura (POST/PUT/DELETE) en la auditoría de PostgreSQL."""
+    """Middleware que registra acciones de escritura (POST/PUT/PATCH/DELETE) en la auditoría de PostgreSQL."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -43,7 +43,7 @@ class AuditMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         # Solo auditar métodos de escritura válidos (los 403/errores de permisos ya los audita denegar_acceso)
-        if request.method in ('POST', 'PUT', 'DELETE') and request.user.is_authenticated and response.status_code < 400:
+        if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.user.is_authenticated and response.status_code < 400:
             try:
                 from core.models import AuditoriaInmutable
                 entidad = request.path.strip('/').split('/')[0] if request.path.strip('/') else 'dashboard'
@@ -87,7 +87,7 @@ class CustomErrorPagesMiddleware:
             path = request.path or ''
             accept = request.headers.get('Accept', '')
             es_recurso_excluido = (
-                path.startswith('/api/')
+                (path.startswith('/api/') and path != '/api/')
                 or path.startswith('/static/')
                 or path.startswith('/media/')
                 or accept.startswith('application/json')

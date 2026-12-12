@@ -4,7 +4,7 @@
 {% block error_code %}403{% endblock %}
 {% block error_heading %}Acceso restringido por perfil sanitario{% endblock %}
 {% block error_description %}
-{{ motivo|default:"Tu perfil actual no cuenta con los permisos necesarios para ingresar a esta sección o ejecutar esta operación clínica/administrativa." }}
+{{ motivo|default:"Su perfil actual no cuenta con los permisos necesarios para ingresar a esta sección o ejecutar esta operación clínica/administrativa." }}
 {% endblock %}
 {% block error_extra %}
 {% if user.is_authenticated %}

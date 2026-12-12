@@ -2,13 +2,13 @@
 URLs de la API REST del Sistema CESFAM Farmacia.
 """
 from django.urls import path, include
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import SimpleRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from . import views
 
 app_name = 'api'
 
-router = DefaultRouter()
+router = SimpleRouter()
 router.register(r'categorias', views.CategoriaMedicamentoViewSet, basename='categoria')
 router.register(r'medicamentos', views.MedicamentoViewSet, basename='medicamento')
 router.register(r'lotes', views.LoteViewSet, basename='lote')

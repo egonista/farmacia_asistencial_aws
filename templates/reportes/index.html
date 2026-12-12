@@ -60,6 +60,25 @@
                 </div>
             </div>
         </div>
+
+        {% if user.rol == 'admin' %}
+        <div class="col-12">
+            <div class="card shadow-sm border-0 border-start border-4 border-dark p-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="d-flex align-items-start gap-3">
+                        <i class="bi bi-clipboard2-data-fill fs-2 text-dark opacity-75 flex-shrink-0"></i>
+                        <div>
+                            <h6 class="fw-bold mb-1 text-dark">Evidencia Consolidada del Taller Docente (Excel)</h6>
+                            <p class="text-muted small mb-0">Planilla de evaluación con 4 hojas: Resumen del taller, Bitácora de actividades, Dispensaciones y Folios del Libro de Controlados + Carros Clínicos</p>
+                        </div>
+                    </div>
+                    <a href="{% url 'reportes:exportar_evidencia_taller' %}" class="btn btn-dark btn-compact-action flex-shrink-0">
+                        <i class="bi bi-file-earmark-excel-fill"></i>Descargar Evidencia del Taller
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
     </div>
 
     <!-- Gráficos de Gestión Asistencial -->

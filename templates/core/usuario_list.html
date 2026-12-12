@@ -427,7 +427,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Cargo / Perfil <span class="text-danger">*</span></label>
-                            <select name="rol" class="form-select" required>
+                            <select name="rol" id="nuevo_rol" class="form-select" required>
                                 {% for val, label in roles %}
                                 <option value="{{ val }}" {% if val == 'tecnico' %}selected{% endif %}>{{ label }}</option>
                                 {% endfor %}
@@ -461,12 +461,29 @@
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Contraseña Inicial <span class="text-danger">*</span></label>
                             <div class="input-group">
-                                <input type="password" name="password" id="nuevo_password" class="form-control" value="Inacap2026!" required>
+                                <input type="password" name="password" id="nuevo_password" class="form-control"
+                                       autocomplete="new-password" placeholder="Ingrese contraseña inicial" required>
                                 <button type="button" class="btn btn-outline-secondary" id="btnToggleNuevoPassword"
                                         title="Mostrar u ocultar contraseña" aria-label="Mostrar u ocultar contraseña">
                                     <i class="bi bi-eye" id="iconoToggleNuevoPassword"></i>
                                 </button>
                             </div>
+                        </div>
+                        <div class="col-md-6 d-none" id="boxNuevoPinQF">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-shield-lock me-1 text-danger"></i>PIN Firma Controlados (Q.F.)
+                                <span class="text-muted fw-normal small">(mín. 4 caracteres)</span>
+                            </label>
+                            <div class="input-group">
+                                <input type="password" name="pin_seguridad" id="nuevo_pin_seguridad" class="form-control"
+                                       maxlength="12" autocomplete="new-password"
+                                       placeholder="Defina PIN personal para firma de controlados">
+                                <button type="button" class="btn btn-outline-secondary" id="btnToggleNuevoPin"
+                                        title="Mostrar u ocultar PIN" aria-label="Mostrar u ocultar PIN">
+                                    <i class="bi bi-eye" id="iconoToggleNuevoPin"></i>
+                                </button>
+                            </div>
+                            <div class="form-text small">Se almacena cifrado (Argon2id) para firmar despachos de psicotrópicos/estupefacientes.</div>
                         </div>
                         <div class="col-12">
                             <div class="form-check">
@@ -503,7 +520,7 @@
                     <p class="small text-muted mb-3">Los campos marcados con <span class="text-danger fw-bold">*</span> son obligatorios.</p>
                     <div class="row g-3">
                         <div class="col-md-4">
-                            <label class="form-label fw-bold">Usuario (Login)</label>
+                            <label class="form-label fw-bold">Nombre de Usuario</label>
                             <input type="text" id="edit_username" class="form-control" disabled>
                         </div>
                         <div class="col-md-4">
@@ -555,7 +572,7 @@
                                 Su propia cuenta en sesión siempre permanece activa.
                             </div>
                         </div>
-                        <div class="col-12">
+                        <div class="col-md-6">
                             <label class="form-label fw-bold">Nueva Contraseña <span class="text-muted fw-normal small">(opcional)</span></label>
                             <div class="input-group">
                                 <input type="password" name="nueva_password" id="edit_nueva_password" class="form-control"
@@ -565,6 +582,22 @@
                                     <i class="bi bi-eye" id="iconoToggleEditPassword"></i>
                                 </button>
                             </div>
+                        </div>
+                        <div class="col-md-6 d-none" id="boxEditPinQF">
+                            <label class="form-label fw-bold">
+                                <i class="bi bi-shield-lock me-1 text-danger"></i>Nuevo PIN Controlados (Q.F.)
+                                <span class="text-muted fw-normal small">(opcional)</span>
+                            </label>
+                            <div class="input-group">
+                                <input type="password" name="nuevo_pin_seguridad" id="edit_nuevo_pin" class="form-control"
+                                       maxlength="12" autocomplete="new-password"
+                                       placeholder="Dejar vacío para mantener el PIN actual">
+                                <button type="button" class="btn btn-outline-secondary" id="btnToggleEditPin"
+                                        title="Mostrar u ocultar PIN" aria-label="Mostrar u ocultar PIN">
+                                    <i class="bi bi-eye" id="iconoToggleEditPin"></i>
+                                </button>
+                            </div>
+                            <div class="form-text small">Permite restablecer el PIN de firma del Q.F. sin conocer el anterior (hash Argon2id).</div>
                         </div>
                     </div>
                 </div>
@@ -687,6 +720,17 @@ function cargarEdicionUsuario(id, username, rut, firstName, lastName, telefono, 
         const icoEdit = document.getElementById('iconoToggleEditPassword');
         if (icoEdit) icoEdit.className = 'bi bi-eye';
     }
+    const pinEdit = document.getElementById('edit_nuevo_pin');
+    const boxPinEdit = document.getElementById('boxEditPinQF');
+    if (pinEdit) {
+        pinEdit.value = '';
+        pinEdit.type = 'password';
+        const icoPinEdit = document.getElementById('iconoToggleEditPin');
+        if (icoPinEdit) icoPinEdit.className = 'bi bi-eye';
+    }
+    if (boxPinEdit) {
+        boxPinEdit.classList.toggle('d-none', rol !== 'quimico');
+    }
 }
 
 function editarSeccionCurso(urlEditar, nombre, descripcion, activa) {
@@ -704,7 +748,13 @@ function editarSeccionCurso(urlEditar, nombre, descripcion, activa) {
     document.getElementById('sec_activa').checked = Boolean(activa);
 
     if (card) card.classList.add('border-primary');
-    if (titulo) titulo.innerHTML = `<i class="bi bi-pencil-square text-primary me-1"></i>Editando Sección: <strong>${nombre}</strong>`;
+    if (titulo) {
+        const ico = document.createElement('i');
+        ico.className = 'bi bi-pencil-square text-primary me-1';
+        const strong = document.createElement('strong');
+        strong.textContent = nombre;
+        titulo.replaceChildren(ico, document.createTextNode('Editando Sección: '), strong);
+    }
     if (btnCancelar) btnCancelar.classList.remove('d-none');
     if (btnSubmit) btnSubmit.innerHTML = '<i class="bi bi-save me-1"></i>Guardar Cambios';
     if (aviso) aviso.classList.remove('d-none');
@@ -768,6 +818,36 @@ function cancelarEliminarSeccion() {
 
     enlazarTogglePassword('btnToggleNuevoPassword', 'nuevo_password', 'iconoToggleNuevoPassword');
     enlazarTogglePassword('btnToggleEditPassword', 'edit_nueva_password', 'iconoToggleEditPassword');
+    enlazarTogglePassword('btnToggleNuevoPin', 'nuevo_pin_seguridad', 'iconoToggleNuevoPin');
+    enlazarTogglePassword('btnToggleEditPin', 'edit_nuevo_pin', 'iconoToggleEditPin');
+
+    const nuevoRolSel = document.getElementById('nuevo_rol');
+    const boxNuevoPinQF = document.getElementById('boxNuevoPinQF');
+    const editRolSel = document.getElementById('edit_rol');
+    const boxEditPinQF = document.getElementById('boxEditPinQF');
+
+    if (nuevoRolSel && boxNuevoPinQF) {
+        const syncNuevoPin = function() {
+            const esQF = nuevoRolSel.value === 'quimico';
+            boxNuevoPinQF.classList.toggle('d-none', !esQF);
+            if (!esQF) {
+                const inpPin = document.getElementById('nuevo_pin_seguridad');
+                if (inpPin) inpPin.value = '';
+            }
+        };
+        nuevoRolSel.addEventListener('change', syncNuevoPin);
+        syncNuevoPin();
+    }
+    if (editRolSel && boxEditPinQF) {
+        editRolSel.addEventListener('change', function() {
+            const esQF = editRolSel.value === 'quimico';
+            boxEditPinQF.classList.toggle('d-none', !esQF);
+            if (!esQF) {
+                const inpPin = document.getElementById('edit_nuevo_pin');
+                if (inpPin) inpPin.value = '';
+            }
+        });
+    }
 
     const pwdInput = document.getElementById('nuevo_password');
     const chkRutPwd = document.getElementById('chkUsarRutPassword');
@@ -786,9 +866,7 @@ function cancelarEliminarSeccion() {
         } else {
             pwdInput.readOnly = false;
             pwdInput.classList.remove('bg-light');
-            if (!pwdInput.value) {
-                pwdInput.value = 'Inacap2026!';
-            }
+            pwdInput.value = '';
         }
     }
 

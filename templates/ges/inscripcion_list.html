@@ -4,7 +4,17 @@
 <div class="page-header">
     <div class="page-title-group">
         <h1 class="page-title"><i class="bi bi-shield-check"></i>Inscripciones GES / AUGE</h1>
-        <p class="page-subtitle">Control de patologías garantizadas y saldo de cuotas farmacológicas por paciente</p>
+        <p class="page-subtitle">Control de patologías garantizadas, vigencia anual y saldo de cuotas farmacológicas por paciente</p>
+    </div>
+    <div class="page-actions">
+        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalAcreditarGES">
+            <i class="bi bi-shield-plus me-1"></i>Acreditar Paciente GES
+        </button>
+        {% endif %}
+        <a href="{% url 'ges:patologia_list' %}" class="btn btn-surface">
+            <i class="bi bi-basket2 me-1"></i>Patologías y Canastas GES
+        </a>
     </div>
 </div>
 
@@ -17,6 +27,11 @@
         <li class="nav-item">
             <a class="nav-link active fw-bold text-dark" href="{% url 'ges:inscripcion_list' %}">
                 <i class="bi bi-shield-check text-danger me-1"></i>Cuotas GES
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link text-muted fw-semibold" href="{% url 'ges:patologia_list' %}">
+                <i class="bi bi-basket2 me-1"></i>Patologías y Canastas GES
             </a>
         </li>
         {% if user.rol == 'admin' or user.rol == 'quimico' %}
@@ -32,13 +47,13 @@
     <ul class="nav nav-pills mb-3 gap-2">
         <li class="nav-item">
             <a class="nav-link py-1 px-3 small fw-semibold {% if vista_escenario != 'completo' %}active bg-success{% else %}bg-white text-dark border{% endif %}"
-               href="{% url 'ges:inscripcion_list' %}?vista=escenario{% if query %}&q={{ query|urlencode }}{% endif %}">
+               href="{% url 'ges:inscripcion_list' %}?vista=escenario{% if query %}&q={{ query|urlencode }}{% endif %}{% if mostrar_inactivas %}&estado=todas{% endif %}">
                 <i class="bi bi-easel2-fill me-1"></i>Escenario Activo: {{ escenario_activo.nombre }}
             </a>
         </li>
         <li class="nav-item">
             <a class="nav-link py-1 px-3 small fw-semibold {% if vista_escenario == 'completo' %}active bg-dark{% else %}bg-white text-dark border{% endif %}"
-               href="{% url 'ges:inscripcion_list' %}?vista=completo{% if query %}&q={{ query|urlencode }}{% endif %}">
+               href="{% url 'ges:inscripcion_list' %}?vista=completo{% if query %}&q={{ query|urlencode }}{% endif %}{% if mostrar_inactivas %}&estado=todas{% endif %}">
                 <i class="bi bi-people-fill me-1"></i>Ver Padrón Completo
             </a>
         </li>
@@ -47,17 +62,23 @@
 
     <div class="card shadow-sm border-0">
         <div class="card-body">
-            <form method="get" class="row g-2 mb-3">
+            <form method="get" class="row g-2 mb-3 align-items-center">
                 {% if user.rol == 'admin' %}
                 <input type="hidden" name="vista" value="{{ vista_escenario }}">
                 {% endif %}
-                <div class="col-md-9">
+                <div class="col-md-7">
                     <div class="input-group">
                         <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-                        <input type="text" name="q" class="form-control" placeholder="Buscar por RUT, apellido del paciente o nombre de patología GES..." value="{{ query }}">
+                        <input type="text" name="q" class="form-control" placeholder="Buscar por RUT, nombre/apellido del paciente, código o nombre de patología GES..." value="{{ query }}">
                     </div>
                 </div>
                 <div class="col-md-3">
+                    <select name="estado" class="form-select">
+                        <option value="">Solo acreditaciones activas</option>
+                        <option value="todas" {% if mostrar_inactivas %}selected{% endif %}>Incluir suspendidas / inactivas</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
                     <button type="submit" class="btn btn-cesfam w-100"><i class="bi bi-filter me-1"></i>Filtrar</button>
                 </div>
             </form>
@@ -68,7 +89,8 @@
                         <tr>
                             <th>Patología GES</th>
                             <th>Paciente / RUT</th>
-                            <th>Inscripción / Período Activo</th>
+                            <th>Inscripción / Vigencia</th>
+                            <th>Avance de Cuotas</th>
                             <th>Estado</th>
                             <th class="text-end">Acciones</th>
                         </tr>
@@ -89,16 +111,32 @@
                                 <div class="text-muted" style="font-size: 0.74rem;">{{ insc.fecha_inicio_periodo|date:"d/m/Y" }} al {{ insc.fecha_fin_periodo|date:"d/m/Y" }}</div>
                             </td>
                             <td>
-                                {% if insc.activa %}
-                                <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Activa</span>
+                                {% for rc in insc.resumen_canastas %}
+                                <div class="small text-nowrap">
+                                    <span class="text-muted">{{ rc.medicamento }}:</span>
+                                    <span class="badge {% if rc.agotada %}bg-danger{% else %}bg-light text-dark border{% endif %}">
+                                        {{ rc.usadas }}/{{ rc.autorizadas }}
+                                    </span>
+                                </div>
+                                {% empty %}
+                                <span class="text-muted small">Sin canasta configurada</span>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% if not insc.activa %}
+                                <span class="badge bg-secondary">Suspendida</span>
+                                {% elif insc.periodo_vencido %}
+                                <span class="badge bg-warning text-dark"><i class="bi bi-calendar-x me-1"></i>Período Vencido</span>
+                                {% elif insc.alguna_agotada %}
+                                <span class="badge bg-danger"><i class="bi bi-slash-circle me-1"></i>Cuotas Agotadas</span>
                                 {% else %}
-                                <span class="badge bg-secondary">Inactiva</span>
+                                <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Vigente</span>
                                 {% endif %}
                             </td>
                             <td class="text-end whitespace-nowrap text-nowrap">
                                 <div class="d-inline-flex gap-1">
-                                    <a href="{% url 'ges:inscripcion_detalle' insc.pk %}" class="btn btn-sm btn-soft-primary" title="Ver detalle y cuotas">
-                                        <i class="bi bi-eye-fill"></i>Cuotas
+                                    <a href="{% url 'ges:inscripcion_detalle' insc.pk %}" class="btn btn-sm btn-soft-primary" title="Ver detalle, historial y renovar">
+                                        <i class="bi bi-eye-fill me-1"></i>Cuotas
                                     </a>
                                     <a href="{% url 'ges:verificar_ges' insc.paciente.pk %}" class="btn btn-sm btn-surface" title="Verificar cobertura completa">
                                         <i class="bi bi-shield-check"></i>
@@ -108,7 +146,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="5" class="text-center py-4 text-muted">
+                            <td colspan="6" class="text-center py-4 text-muted">
                                 <i class="bi bi-folder-x fs-3 d-block mb-2"></i>
                                 {% if escenario_sin_pacientes and not query %}
                                 Este escenario aún no tiene pacientes asignados.
@@ -123,4 +161,61 @@
             </div>
         </div>
     </div>
+
+{% if user.rol == 'admin' or user.rol == 'quimico' %}
+<!-- Modal Acreditar Paciente en Patología GES -->
+<div class="modal fade" id="modalAcreditarGES" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-shield-plus me-2"></i>Acreditar Paciente en Garantía GES / AUGE</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'ges:inscripcion_crear' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <p class="small text-muted mb-3">
+                        Registra la Constancia GES del paciente para habilitar el despacho de su canasta farmacológica con <strong>$0 copago (FONASA)</strong> y control automático de cuotas.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Paciente Beneficiario <span class="text-danger">*</span></label>
+                        <select name="paciente_id" class="form-select" required>
+                            <option value="">Seleccione un paciente...</option>
+                            {% for p in pacientes_disponibles %}
+                            <option value="{{ p.pk }}">{{ p.nombre_completo }} ({{ p.rut }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Patología GES / AUGE <span class="text-danger">*</span></label>
+                        <select name="patologia_id" class="form-select" required>
+                            <option value="">Seleccione una patología GES...</option>
+                            {% for pat in patologias_activas %}
+                            <option value="{{ pat.pk }}">[{{ pat.codigo }}] {{ pat.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text small">
+                            ¿No aparece la patología que necesita? <a href="{% url 'ges:patologia_list' %}">Créela en Patologías y Canastas GES</a>.
+                        </div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Inicio Período</label>
+                            <input type="date" name="fecha_inicio_periodo" class="form-control" value="{{ hoy_iso }}" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Fin Período (Anual)</label>
+                            <input type="date" name="fecha_fin_periodo" class="form-control" value="{{ fin_default_iso }}" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam"><i class="bi bi-check-circle me-1"></i>Acreditar Garantía GES</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% endblock %}

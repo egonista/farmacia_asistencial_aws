@@ -916,7 +916,7 @@ class PruebasIntegralesCESFAM(TestCase):
         # 3. Modal en dispensación y detalle enlazan a la ruta de impresión limpia
         html_disp = self.client.get(url_disp).content.decode()
         self.assertIn(f'{url_print}?autoprint=1', html_disp)
-        self.assertIn('container-fluid py-3 no-print', html_disp)
+        self.assertIn('class="no-print"', html_disp)
         self.assertIn('inacap_logo.png', html_disp)
 
         html_det = self.client.get(url_det).content.decode()
@@ -988,7 +988,7 @@ class PruebasIntegralesCESFAM(TestCase):
 
         html_ficha_tec = self.client.get(url_ficha).content.decode()
         self.assertIn('Ajustes manuales de stock/vencimiento reservados a Dirección Técnica (Q.F.)', html_ficha_tec)
-        self.assertNotIn('Puedes ajustar manualmente el stock o vencimiento de cualquier lote', html_ficha_tec)
+        self.assertNotIn('Puede ajustar manualmente el stock o vencimiento de cualquier lote', html_ficha_tec)
         self.assertIn('Vitrina: <strong>200 unid.</strong>', html_ficha_tec)
         self.assertIn('Bodega: <strong>300 unid.</strong>', html_ficha_tec)
         self.assertIn(f'{url_lote_crear}?medicamento={self.medicamento.pk}', html_ficha_tec)
@@ -1072,7 +1072,7 @@ class PruebasIntegralesCESFAM(TestCase):
         )
         self.client.login(username='qf_inv_test', password='Password123!')
         html_ficha_qf = self.client.get(url_ficha).content.decode()
-        self.assertIn('Puedes ajustar manualmente el stock o vencimiento de cualquier lote', html_ficha_qf)
+        self.assertIn('Puede ajustar manualmente el stock o vencimiento de cualquier lote', html_ficha_qf)
 
         resp_qf_ctrl = self.client.post(url_lote_crear, {
             'medicamento': med_ctrl.pk,
@@ -1265,7 +1265,7 @@ class PruebasIntegralesCESFAM(TestCase):
         self.assertIn(reverse('core:paciente_list'), html_pac_tec)
         self.assertIn('Volver a Pacientes', html_pac_tec)
         self.assertIn('Sin patologías GES adscritas actualmente.', html_pac_tec)
-        self.assertNotIn('Usa el botón', html_pac_tec)
+        self.assertNotIn('Utilice el botón', html_pac_tec)
 
         # Q.F.: sí ve botón + Acreditar en Patología GES y referencia al botón
         Usuario.objects.create_user(
@@ -1278,7 +1278,7 @@ class PruebasIntegralesCESFAM(TestCase):
         html_pac_qf = self.client.get(url_pac).content.decode()
         self.assertIn('Volver a Pacientes', html_pac_qf)
         self.assertIn('+ Acreditar en Patología GES', html_pac_qf)
-        self.assertIn('Usa el botón', html_pac_qf)
+        self.assertIn('Utilice el botón', html_pac_qf)
 
         # Receta dispensada totalmente oculta la subtabla Lotes Disponibles Ordenados por Motor FEFO
         rec_tot = Receta.objects.create(
@@ -3232,7 +3232,7 @@ class PruebasIntegralesCESFAM(TestCase):
         2) Rutas /errores/400/, /errores/403/, /errores/404/, /errores/500/, /errores/csrf/ y /404-test
            devuelven el código HTTP exacto y estética institucional CESFAM · INACAP.
         3) 500.html es 100% autocontenida (0 queries a BD).
-        4) Botón 'Ir al Login' sin sesión vs 'Volver al Dashboard' con sesión.
+        4) Botón 'Ir a Iniciar Sesión' sin sesión vs 'Volver al Dashboard' con sesión.
         5) Fallo real de CSRF muestra mensaje amigable sin detalles técnicos.
         6) URL inexistente en DEBUG=True renderiza nuestra 404 personalizada (no página amarilla de Django).
         """
@@ -3248,7 +3248,7 @@ class PruebasIntegralesCESFAM(TestCase):
         self.assertEqual(root_urls.handler500, 'core.error_views.error_500')
         self.assertEqual(django_settings.CSRF_FAILURE_VIEW, 'core.error_views.csrf_failure')
 
-        # 2. Sin sesión: muestra 'Ir al Login' y código HTTP exacto
+        # 2. Sin sesión: muestra 'Ir a Iniciar Sesión' y código HTTP exacto
         self.client.logout()
         for codigo, expected_status in (('400', 400), ('403', 403), ('404', 404), ('500', 500)):
             resp = self.client.get(f'/errores/{codigo}/')
@@ -3257,7 +3257,7 @@ class PruebasIntegralesCESFAM(TestCase):
             self.assertIn(codigo, html)
             self.assertIn('Farmacia Asistencial CESFAM', html)
             self.assertIn('inacap_logo.png', html)
-            self.assertIn('Ir al Login', html)
+            self.assertIn('Ir a Iniciar Sesión', html)
             self.assertNotIn('Traceback', html)
 
         # /404-test y URL inexistente en DEBUG=True devuelven 404 personalizada
@@ -3291,7 +3291,7 @@ class PruebasIntegralesCESFAM(TestCase):
         resp_csrf = csrf_client.post(reverse('core:login'), {'username': 'admin', 'password': 'x'})
         self.assertEqual(resp_csrf.status_code, 403)
         html_csrf = resp_csrf.content.decode('utf-8')
-        self.assertIn('Tu sesión de formulario expiró, vuelve atrás y recarga la página', html_csrf)
+        self.assertIn('Su sesión de formulario expiró; vuelva atrás y recargue la página', html_csrf)
         self.assertNotIn('CSRF token missing', html_csrf)
 
     def test_filtro_auditoria_y_actividad_reciente_por_rol_qf_vs_admin(self):
@@ -3962,3 +3962,497 @@ class PruebasSeguridadEva4API(TestCase):
         alertas_2 = AlertaSistema.objects.filter(lote=f'SIM-FEFO-{esc.pk}').count()
         self.assertEqual(alertas_1, 1)
         self.assertEqual(alertas_2, 1)
+
+    def test_endurecimiento_auditoria_github(self):
+        """
+        Verifica las remediaciones de auditoría:
+        - /api/health/ sin nombre interno de BD.
+        - acceso_rapido_rol desligado de DEBUG (solo MODO_SIMULACION_DOCENTE=True).
+        - /api/validar-rut/ exige autenticación y oculta existencia de pacientes al Personal Clínico.
+        - /auditoria/respaldo-bd/ excluye core.Usuario y envía Cache-Control: no-store.
+        - API REST endurecida: RBAC coherente, sin DELETE en Lote/Receta/Dispensación,
+          campos críticos read-only y usuario_dispensador asignado en servidor.
+        - Dashboard usa json_script escapando </script>, Excel sanitiza fórmulas,
+          Admin inmutable en AuditoriaInmutable/LibroControlados y PATCH auditado.
+        """
+        import json
+        from django.contrib import admin as django_admin
+        from django.test import override_settings, RequestFactory
+        from core.models import AuditoriaInmutable
+        from controlados.models import LibroControlados
+        from farmacia.models import Ubicacion
+        from reportes.views import _sanitizar_celda_excel
+
+        # 1. /api/health/ no expone campo database
+        resp_h = self.client.get('/api/health/')
+        self.assertEqual(resp_h.status_code, 200)
+        self.assertNotIn('database', resp_h.json())
+
+        # 2. acceso_rapido_rol bloqueado con DEBUG=True si MODO_SIMULACION_DOCENTE=False
+        self.client.logout()
+        with override_settings(DEBUG=True, MODO_SIMULACION_DOCENTE=False):
+            html_login = self.client.get(reverse('core:login')).content.decode('utf-8')
+            self.assertNotIn('acceso_rapido_rol', html_login)
+            resp_qr = self.client.post(reverse('core:login'), {'acceso_rapido_rol': 'admin'})
+            self.assertEqual(resp_qr.status_code, 200)
+
+        # 3. /api/validar-rut/ requiere login y no expone duplicados a Personal Clínico
+        url_rut = reverse('core:api_validar_rut')
+        self.assertEqual(self.client.get(url_rut, {'rut': self.pac.rut, 'check_paciente': '1'}).status_code, 302)
+        self.client.login(username='cli_eva4', password='Password123!')
+        r_cli = self.client.get(url_rut, {'rut': self.pac.rut, 'check_paciente': '1'})
+        self.assertEqual(r_cli.status_code, 200)
+        self.assertFalse(r_cli.json()['duplicado'])
+        self.client.login(username='qf_eva4', password='Password123!')
+        r_qf = self.client.get(url_rut, {'rut': self.pac.rut, 'check_paciente': '1'})
+        self.assertTrue(r_qf.json()['duplicado'])
+
+        # 4. Respaldo BD excluye core.Usuario y agrega Cache-Control: no-store
+        self.client.login(username='admin_eva4', password='Password123!')
+        resp_bkp = self.client.get(reverse('core:respaldo_bd'))
+        self.assertEqual(resp_bkp.status_code, 200)
+        self.assertEqual(resp_bkp.get('Cache-Control'), 'no-store')
+        dump_objs = json.loads(resp_bkp.content.decode('utf-8'))
+        self.assertFalse(any(o.get('model') == 'core.usuario' for o in dump_objs))
+
+        # 5. API REST RBAC + sin DELETE + campos read-only + usuario_dispensador en servidor
+        hoy = date.today()
+        bodega = Ubicacion.objects.create(nombre='Bodega API Sec', tipo=Ubicacion.TipoUbicacion.BODEGA)
+        med = Medicamento.objects.create(
+            codigo='API-SEC-01', nombre_generico='Paracetamol Sec', concentracion='500 mg',
+            forma_farmaceutica='Comprimido', categoria=self.cat,
+        )
+        lote = Lote.objects.create(
+            medicamento=med, numero_lote='LOT-API-SEC',
+            fecha_fabricacion=hoy - timedelta(days=5), fecha_vencimiento=hoy + timedelta(days=180),
+            cantidad_inicial=50, cantidad_actual=50, ubicacion=bodega,
+        )
+        rec = Receta.objects.create(
+            numero_receta='REC-API-SEC', paciente=self.pac, medico=self.med,
+            tipo=Receta.TipoReceta.RETENIDA, diagnostico='Control',
+            fecha_emision=hoy, fecha_vencimiento=hoy + timedelta(days=20),
+            autorizada_qf=False,
+        )
+        # Técnico bloqueado en POST /api/pacientes/, PATCH /api/recetas/, POST /api/lotes/
+        self.client.login(username='tec_eva4', password='Password123!')
+        self.assertEqual(
+            self.client.post('/api/pacientes/', {
+                'rut': '13.579.246-2', 'nombres': 'Ana', 'apellido_paterno': 'Soto',
+                'apellido_materno': 'Rojas', 'fecha_nacimiento': '1990-01-01',
+                'sexo': 'F', 'prevision': 'fonasa_a',
+            }, content_type='application/json').status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(f'/api/recetas/{rec.pk}/', {'tipo': 'simple'}, content_type='application/json').status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post('/api/lotes/', {
+                'medicamento': med.pk, 'numero_lote': 'TEC-LOT',
+                'fecha_fabricacion': str(hoy), 'fecha_vencimiento': str(hoy + timedelta(days=90)),
+                'cantidad_inicial': 10, 'ubicacion': bodega.pk,
+            }, content_type='application/json').status_code,
+            403,
+        )
+
+        # Q.F. no puede alterar tipo/estado de receta ni cantidad_actual/en_cuarentena de lote, ni DELETE
+        self.client.login(username='qf_eva4', password='Password123!')
+        self.assertEqual(self.client.delete(f'/api/lotes/{lote.pk}/').status_code, 405)
+        self.assertEqual(self.client.delete(f'/api/recetas/{rec.pk}/').status_code, 405)
+        resp_p_rec = self.client.patch(
+            f'/api/recetas/{rec.pk}/',
+            {'tipo': 'simple', 'estado': 'total', 'observaciones': 'Nota auditable'},
+            content_type='application/json',
+        )
+        self.assertEqual(resp_p_rec.status_code, 200)
+        rec.refresh_from_db()
+        self.assertEqual(rec.tipo, Receta.TipoReceta.RETENIDA)
+        self.assertEqual(rec.estado, Receta.EstadoReceta.PENDIENTE)
+        # AuditMiddleware registra PATCH
+        self.assertTrue(AuditoriaInmutable.objects.filter(accion=f'PATCH /api/recetas/{rec.pk}/').exists())
+
+        self.client.patch(
+            f'/api/lotes/{lote.pk}/',
+            {'cantidad_actual': 9999, 'en_cuarentena': True, 'proveedor': 'Lab Actualizado'},
+            content_type='application/json',
+        )
+        lote.refresh_from_db()
+        self.assertEqual(lote.cantidad_actual, 50)
+        self.assertFalse(lote.en_cuarentena)
+
+        # Dispensación API: Admin recibe 403 en POST; Q.F. crea y usuario_dispensador queda fijado en request.user; sin DELETE
+        self.client.login(username='admin_eva4', password='Password123!')
+        self.assertEqual(
+            self.client.post('/api/dispensaciones/', {'receta': rec.pk, 'copago': 0}, content_type='application/json').status_code,
+            403,
+        )
+        self.client.login(username='qf_eva4', password='Password123!')
+        resp_disp = self.client.post(
+            '/api/dispensaciones/',
+            {'receta': rec.pk, 'usuario_dispensador': self.admin.pk, 'copago': 0},
+            content_type='application/json',
+        )
+        self.assertEqual(resp_disp.status_code, 201)
+        disp_id = resp_disp.json()['id']
+        self.assertEqual(Dispensacion.objects.get(pk=disp_id).usuario_dispensador_id, self.qf.pk)
+        self.assertIn(self.client.delete(f'/api/dispensaciones/{disp_id}/').status_code, (403, 405))
+        self.assertTrue(Dispensacion.objects.filter(pk=disp_id).exists())
+
+        # 6. Dashboard con json_script escapa </script> y sanitizador Excel neutraliza fórmulas
+        CategoriaMedicamento.objects.create(nombre='Cat </script><script>alert(1)</script>')
+        html_dash = self.client.get(reverse('core:dashboard')).content.decode('utf-8')
+        self.assertIn('id="cesfam-cat-labels"', html_dash)
+        self.assertNotIn('</script><script>alert(1)</script>', html_dash)
+        for peligroso in ('=SUM(A1)', '+1+1', '-2+3', '@SUM(A1)', '\tcmd', '\rcmd'):
+            self.assertTrue(_sanitizar_celda_excel(peligroso).startswith("'"))
+
+        # 7. Admin bloquea alta/edición/borrado en AuditoriaInmutable y LibroControlados
+        req = RequestFactory().get('/admin/')
+        req.user = self.admin
+        for model_cls in (AuditoriaInmutable, LibroControlados):
+            ma = django_admin.site._registry[model_cls]
+            self.assertFalse(ma.has_add_permission(req))
+            self.assertFalse(ma.has_change_permission(req))
+            self.assertFalse(ma.has_delete_permission(req))
+
+        # 8. Dispensación de controlado registra asiento explícito del Libro en /auditoria/ visible para Admin
+        vitrina = Ubicacion.objects.create(nombre='Vitrina Aud Ctrl', tipo=Ubicacion.TipoUbicacion.VITRINA)
+        cat_ctrl = CategoriaMedicamento.objects.create(nombre='Psicotrópicos Aud', es_controlado=True)
+        med_ctrl = Medicamento.objects.create(
+            codigo='AUD-CTRL-01', nombre_generico='Diazepam Aud', concentracion='10 mg',
+            forma_farmaceutica='Comprimido', categoria=cat_ctrl,
+            tipo_control=Medicamento.TipoControl.PSICOTROPICO, es_controlado=True,
+        )
+        lote_ctrl = Lote.objects.create(
+            medicamento=med_ctrl, numero_lote='LOT-AUD-CTRL',
+            fecha_fabricacion=hoy - timedelta(days=5), fecha_vencimiento=hoy + timedelta(days=180),
+            cantidad_inicial=40, cantidad_actual=40, ubicacion=vitrina,
+        )
+        rec_ctrl = Receta.objects.create(
+            numero_receta='REC-AUD-CTRL', paciente=self.pac, medico=self.med,
+            tipo=Receta.TipoReceta.RETENIDA, diagnostico='Ansiedad aguda',
+            fecha_emision=hoy, fecha_vencimiento=hoy + timedelta(days=20),
+            autorizada_qf=False,
+        )
+        det_ctrl = DetalleReceta.objects.create(
+            receta=rec_ctrl, medicamento=med_ctrl, cantidad_prescrita=10,
+            posologia='1 comprimido noche', dias_tratamiento=10,
+        )
+        firma_png_min = (
+            'data:image/png;base64,'
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+        )
+        self.client.login(username='qf_eva4', password='Password123!')
+        resp_ctrl_disp = self.client.post(reverse('dispensacion:dispensar_receta', args=[rec_ctrl.pk]), {
+            f'lote_{det_ctrl.pk}': lote_ctrl.pk,
+            f'cantidad_{det_ctrl.pk}': '10',
+            'firma_digital': firma_png_min,
+        })
+        self.assertEqual(resp_ctrl_disp.status_code, 302)
+        asiento = LibroControlados.objects.filter(receta=rec_ctrl, lote=lote_ctrl).first()
+        self.assertIsNotNone(asiento)
+
+        # Administrador mantiene 403 en /controlados/libro/, pero ve el Folio #X en /auditoria/
+        self.client.login(username='admin_eva4', password='Password123!')
+        self.assertEqual(self.client.get(reverse('controlados:libro')).status_code, 403)
+        html_aud = self.client.get(reverse('core:auditoria_list')).content.decode('utf-8')
+        self.assertIn('Asiento automático en Libro de Controlados (Egreso por Dispensación)', html_aud)
+        self.assertIn(f'Folio #{asiento.folio}', html_aud)
+        self.assertIn('Diazepam Aud', html_aud)
+        self.assertIn('LOT-AUD-CTRL', html_aud)
+        self.assertIn(reverse('reportes:exportar_evidencia_taller'), html_aud)
+        self.assertIn('Recetas y Entregas', html_aud)
+        html_rep_adm = self.client.get(reverse('reportes:index')).content.decode('utf-8')
+        self.assertIn(reverse('reportes:exportar_evidencia_taller'), html_rep_adm)
+        html_dash_adm = self.client.get(reverse('core:dashboard')).content.decode('utf-8')
+        self.assertIn(reverse('dispensacion:historial'), html_dash_adm)
+
+    def test_correcciones_auditoria_pre_defensa(self):
+        """
+        Verifica los 5 bugs detectados en la auditoría general pre-defensa:
+        1) POST /api/medicamentos/ con payload exacto de frontend/index.html (sin stock_maximo) -> 201.
+        2) DELETE en API con relaciones protegidas devuelve 409 Conflict (nunca 500).
+        3) ajustar_lote en medicamento_detalle mantiene cuadratura del Libro de Controlados.
+        4) recepcionar orden CENABAST es atómico (no crea lotes parciales si falla el 2do ítem).
+        5) Filtros no numéricos (?categoria=abc, ?ubicacion=abc) devuelven 200 sin 500.
+        """
+        from farmacia.models import Ubicacion, OrdenAbastecimiento, DetalleOrdenAbastecimiento
+        from controlados.models import LibroControlados
+        from core.models import AuditoriaInmutable
+
+        hoy = date.today()
+        bodega = Ubicacion.objects.create(nombre='Bodega PreDef', tipo=Ubicacion.TipoUbicacion.BODEGA)
+
+        # 1. Payload exacto de frontend/index.html (sin stock_maximo)
+        self.client.login(username='admin_eva4', password='Password123!')
+        fe_payload = {
+            'codigo': 'FE-PREDEF-01',
+            'nombre_generico': 'Paracetamol Frontend',
+            'concentracion': '500 mg',
+            'forma_farmaceutica': 'Comprimido',
+            'categoria': self.cat.pk,
+            'stock_minimo': 10,
+        }
+        r_fe = self.client.post('/api/medicamentos/', fe_payload, content_type='application/json')
+        self.assertEqual(r_fe.status_code, 201)
+        fe_id = r_fe.json()['id']
+        self.assertEqual(self.client.delete(f'/api/medicamentos/{fe_id}/').status_code, 204)
+
+        # 2. ProtectedError controlado como 409 Conflict (nunca 500)
+        med_rel = Medicamento.objects.create(
+            codigo='REL-PREDEF-01', nombre_generico='Enalapril Rel', concentracion='10 mg',
+            forma_farmaceutica='Comprimido', categoria=self.cat,
+        )
+        Lote.objects.create(
+            medicamento=med_rel, numero_lote='LOT-REL-01',
+            fecha_fabricacion=hoy - timedelta(days=5), fecha_vencimiento=hoy + timedelta(days=180),
+            cantidad_inicial=30, cantidad_actual=30, ubicacion=bodega,
+        )
+        Receta.objects.create(
+            numero_receta='REC-REL-01', paciente=self.pac, medico=self.med,
+            tipo=Receta.TipoReceta.SIMPLE, diagnostico='HTA',
+            fecha_emision=hoy, fecha_vencimiento=hoy + timedelta(days=30),
+        )
+        self.assertEqual(self.client.delete(f'/api/medicamentos/{med_rel.pk}/').status_code, 409)
+        self.assertEqual(self.client.delete(f'/api/categorias/{self.cat.pk}/').status_code, 409)
+        self.assertEqual(self.client.delete(f'/api/pacientes/{self.pac.pk}/').status_code, 409)
+
+        # 3. Cuadratura LibroControlados al ajustar desde medicamento_detalle
+        cat_c = CategoriaMedicamento.objects.create(nombre='Controlados PreDef', es_controlado=True)
+        med_c = Medicamento.objects.create(
+            codigo='CTRL-PREDEF-01', nombre_generico='Clonazepam PreDef', concentracion='2 mg',
+            forma_farmaceutica='Comprimido', categoria=cat_c,
+            tipo_control=Medicamento.TipoControl.PSICOTROPICO, es_controlado=True,
+        )
+        lote_c = Lote.objects.create(
+            medicamento=med_c, numero_lote='LOT-CTRL-PD',
+            fecha_fabricacion=hoy - timedelta(days=5), fecha_vencimiento=hoy + timedelta(days=180),
+            cantidad_inicial=50, cantidad_actual=50, ubicacion=bodega,
+        )
+        self.client.login(username='qf_eva4', password='Password123!')
+        self.client.post(reverse('farmacia:medicamento_detalle', args=[med_c.pk]), {
+            'accion': 'ajustar_lote',
+            'lote_id': lote_c.pk,
+            'cantidad_actual': '42',
+            'motivo': 'Arqueo desde ficha',
+        })
+        lote_c.refresh_from_db()
+        self.assertEqual(lote_c.cantidad_actual, 42)
+        ult_ctrl = LibroControlados.objects.filter(lote=lote_c).order_by('-folio').first()
+        self.assertIsNotNone(ult_ctrl)
+        self.assertEqual(ult_ctrl.saldo_posterior, 42)
+        self.assertTrue(
+            AuditoriaInmutable.objects.filter(
+                accion='Asiento automático en Libro de Controlados (Ajuste desde Ficha de Medicamento)'
+            ).exists()
+        )
+
+        # 4. Atomicidad en recepción CENABAST cuando falla el 2do ítem
+        ord_p = OrdenAbastecimiento.objects.create(
+            numero_orden='OC-ATOM-PD', solicitante=self.qf, aprobador_qf=self.qf,
+            estado=OrdenAbastecimiento.EstadoOrden.ENVIADA,
+        )
+        d1 = DetalleOrdenAbastecimiento.objects.create(orden=ord_p, medicamento=med_rel, cantidad_solicitada=10)
+        d2 = DetalleOrdenAbastecimiento.objects.create(orden=ord_p, medicamento=med_c, cantidad_solicitada=10)
+        self.client.post(reverse('farmacia:orden_detalle', args=[ord_p.pk]), {
+            'accion': 'recepcionar', 'guia_despacho': 'GD-ATOM',
+            f'lote_{d1.pk}': 'LOT-NO-PARCIAL-1', f'vencimiento_{d1.pk}': str(hoy + timedelta(days=365)), f'cantidad_{d1.pk}': '10',
+            f'lote_{d2.pk}': 'LOT-NO-PARCIAL-2', f'vencimiento_{d2.pk}': str(hoy + timedelta(days=365)), f'cantidad_{d2.pk}': '0',
+        })
+        self.assertFalse(Lote.objects.filter(numero_lote='LOT-NO-PARCIAL-1').exists())
+
+        # 5. Filtros GET no numéricos devuelven 200 sin 500
+        self.assertEqual(self.client.get('/farmacia/medicamentos/?categoria=abc').status_code, 200)
+        self.assertEqual(self.client.get('/farmacia/lotes/?ubicacion=abc').status_code, 200)
+
+        # 6. Raíz /api/ deshabilitada (404) y sin Browsable API en producción (DEBUG=False)
+        self.assertEqual(self.client.get('/api/').status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get('/api/').status_code, 404)
+        resp_unauth = self.client.get(
+            '/api/medicamentos/',
+            HTTP_ACCEPT='text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        )
+        self.assertEqual(resp_unauth.status_code, 401)
+        self.assertIn('application/json', resp_unauth['Content-Type'])
+
+        # 7. Creación y restablecimiento de PIN Q.F. hasheado (Argon2id) sin clave preescrita en HTML
+        from django.contrib.auth.hashers import check_password
+        self.client.force_login(self.admin)
+        resp_ul = self.client.get(reverse('core:usuario_list'))
+        self.assertNotIn(b'Inacap2026!', resp_ul.content)
+        self.client.post(reverse('core:usuario_list'), {
+            'username': 'qf_pin_custom',
+            'rut': '16.543.210-K',
+            'first_name': 'Camila',
+            'last_name': 'Rojas',
+            'rol': Usuario.Rol.QUIMICO_FARMACEUTICO,
+            'password': 'ClaveDemo2026',
+            'pin_seguridad': '987654',
+        })
+        qf_new = Usuario.objects.get(username='qf_pin_custom')
+        self.assertTrue(check_password('987654', qf_new.pin_seguridad))
+        self.assertNotEqual(qf_new.pin_seguridad, '987654')
+        self.client.post(reverse('core:usuario_list'), {
+            'accion_post': 'editar_usuario',
+            'usuario_id': qf_new.pk,
+            'rut': qf_new.rut,
+            'first_name': qf_new.first_name,
+            'last_name': qf_new.last_name,
+            'rol': Usuario.Rol.QUIMICO_FARMACEUTICO,
+            'estado': 'activo',
+            'nuevo_pin_seguridad': '654321',
+        })
+        qf_new.refresh_from_db()
+        self.assertTrue(check_password('654321', qf_new.pin_seguridad))
+        self.assertFalse(check_password('987654', qf_new.pin_seguridad))
+        aud_pin = AuditoriaInmutable.objects.filter(
+            entidad_afectada='Usuario qf_pin_custom',
+            accion='Edición de usuario y asignación de rol',
+        ).order_by('-timestamp').first()
+        self.assertIsNotNone(aud_pin)
+        self.assertTrue(aud_pin.valores_nuevos.get('pin_actualizado'))
+        self.assertNotIn('654321', str(aud_pin.valores_nuevos))
+
+    def test_crud_completo_modulo_ges(self):
+        """
+        Verifica el CRUD completo del módulo GES/AUGE:
+        - Creación, edición y eliminación protegida de Patologías GES y Canastas Farmacológicas.
+        - Acreditación directa de pacientes, renovación/suspensión de vigencia e historial.
+        - Matriz RBAC: Admin y Q.F. administran; Técnico consulta (403 al escribir); Clínico 403 total.
+        - Manejo seguro de patologia_id vacío al acreditar desde ficha del paciente (sin 500).
+        """
+        from datetime import date, timedelta
+        from farmacia.models import CategoriaMedicamento, Medicamento
+        from ges.models import PatologiaGES, CanastaGES, InscripcionGES, CuotaGES
+
+        cat_g = CategoriaMedicamento.objects.create(nombre='Cat GES CRUD', es_controlado=False)
+        med1 = Medicamento.objects.create(
+            codigo='MED-GES-C1', nombre_generico='Budesonida', concentracion='200 mcg',
+            forma_farmaceutica='Inhalador', unidad_medida=Medicamento.UnidadMedida.INHALADOR,
+            categoria=cat_g, stock_minimo=10, stock_maximo=200,
+        )
+        med2 = Medicamento.objects.create(
+            codigo='MED-GES-C2', nombre_generico='Salbutamol Test', concentracion='100 mcg',
+            forma_farmaceutica='Inhalador', unidad_medida=Medicamento.UnidadMedida.INHALADOR,
+            categoria=cat_g, stock_minimo=10, stock_maximo=200,
+        )
+        pac_g = Paciente.objects.create(
+            rut='15.432.109-6', nombres='Sofía', apellido_paterno='Méndez', apellido_materno='Pinto',
+            fecha_nacimiento=date(1992, 4, 15), sexo='F', prevision='fonasa_b', cronico=True,
+        )
+
+        # 1. RBAC: Personal Clínico bloqueado 403; Técnico solo lectura (403 al escribir)
+        self.client.force_login(self.cli)
+        self.assertEqual(self.client.get(reverse('ges:patologia_list')).status_code, 403)
+        self.assertEqual(self.client.post(reverse('ges:patologia_list'), {'accion': 'crear_patologia'}).status_code, 403)
+
+        self.client.force_login(self.tec)
+        self.assertEqual(self.client.get(reverse('ges:patologia_list')).status_code, 200)
+        self.assertEqual(self.client.post(reverse('ges:patologia_list'), {
+            'accion': 'crear_patologia', 'codigo': 'GES-61', 'nombre': 'Asma Bronquial',
+        }).status_code, 403)
+        self.assertEqual(self.client.post(reverse('ges:inscripcion_crear'), {
+            'paciente_id': pac_g.pk, 'patologia_id': '1',
+        }).status_code, 403)
+
+        # 2. Q.F. crea Patología GES con canasta inicial, la edita y agrega segundo fármaco
+        self.client.force_login(self.qf)
+        resp_create = self.client.post(reverse('ges:patologia_list'), {
+            'accion': 'crear_patologia',
+            'codigo': 'ges-61',
+            'nombre': 'Asma Bronquial Moderada y Grave',
+            'descripcion': 'Tratamiento inhalatorio continuo APS',
+            'medicamento_inicial_id': med1.pk,
+            'cantidad_por_cuota_inicial': '2',
+            'cuotas_autorizadas_inicial': '12',
+        })
+        self.assertEqual(resp_create.status_code, 302)
+        pat = PatologiaGES.objects.get(codigo='GES-61')
+        can1 = CanastaGES.objects.get(patologia=pat, medicamento=med1)
+        self.assertEqual(can1.cantidad_por_cuota, 2)
+        self.assertEqual(can1.cuotas_autorizadas, 12)
+
+        # Editar patología y agregar segundo medicamento a su canasta
+        self.client.post(reverse('ges:patologia_list'), {
+            'accion': 'editar_patologia',
+            'patologia_id': pat.pk,
+            'codigo': 'GES-61',
+            'nombre': 'Asma Bronquial 15 años y más',
+            'descripcion': 'Actualizada',
+            'activa': 'on',
+        })
+        pat.refresh_from_db()
+        self.assertEqual(pat.nombre, 'Asma Bronquial 15 años y más')
+
+        self.client.post(reverse('ges:patologia_list'), {
+            'accion': 'agregar_canasta',
+            'patologia_id': pat.pk,
+            'medicamento_id': med2.pk,
+            'cantidad_por_cuota': '1',
+            'cuotas_autorizadas': '6',
+        })
+        can2 = CanastaGES.objects.get(patologia=pat, medicamento=med2)
+
+        # Editar canasta y luego eliminarla (sin cuotas entregadas)
+        self.client.post(reverse('ges:patologia_list'), {
+            'accion': 'editar_canasta',
+            'canasta_id': can2.pk,
+            'cantidad_por_cuota': '2',
+            'cuotas_autorizadas': '12',
+        })
+        can2.refresh_from_db()
+        self.assertEqual((can2.cantidad_por_cuota, can2.cuotas_autorizadas), (2, 12))
+
+        self.client.post(reverse('ges:patologia_list'), {
+            'accion': 'eliminar_canasta',
+            'canasta_id': can2.pk,
+        })
+        self.assertFalse(CanastaGES.objects.filter(pk=can2.pk).exists())
+
+        # 3. Acreditar paciente desde módulo GES, verificar y gestionar vigencia
+        hoy = date.today()
+        resp_acr = self.client.post(reverse('ges:inscripcion_crear'), {
+            'paciente_id': pac_g.pk,
+            'patologia_id': pat.pk,
+            'fecha_inicio_periodo': hoy.isoformat(),
+            'fecha_fin_periodo': (hoy + timedelta(days=365)).isoformat(),
+        })
+        self.assertEqual(resp_acr.status_code, 302)
+        insc = InscripcionGES.objects.get(paciente=pac_g, patologia=pat)
+        self.assertTrue(insc.activa)
+
+        # No permite eliminar patología con pacientes acreditados ni canasta con cuotas entregadas
+        CuotaGES.objects.create(inscripcion=insc, canasta=can1, numero_cuota=1, cantidad_entregada=2)
+        self.client.post(reverse('ges:patologia_list'), {'accion': 'eliminar_patologia', 'patologia_id': pat.pk})
+        self.assertTrue(PatologiaGES.objects.filter(pk=pat.pk).exists())
+        self.client.post(reverse('ges:patologia_list'), {'accion': 'eliminar_canasta', 'canasta_id': can1.pk})
+        self.assertTrue(CanastaGES.objects.filter(pk=can1.pk).exists())
+        self.client.post(reverse('ges:inscripcion_gestionar', args=[insc.pk]), {'accion': 'eliminar'})
+        self.assertTrue(InscripcionGES.objects.filter(pk=insc.pk).exists())
+
+        # Suspender y renovar período funciona correctamente
+        self.client.post(reverse('ges:inscripcion_gestionar', args=[insc.pk]), {'accion': 'toggle_estado'})
+        insc.refresh_from_db()
+        self.assertFalse(insc.activa)
+        self.client.post(reverse('ges:inscripcion_gestionar', args=[insc.pk]), {'accion': 'renovar_periodo'})
+        insc.refresh_from_db()
+        self.assertTrue(insc.activa)
+        self.assertEqual(insc.fecha_fin_periodo, hoy + timedelta(days=365))
+
+        # Verificar vista detalle, verificación GES y búsqueda por nombre/código
+        self.assertEqual(self.client.get(reverse('ges:inscripcion_detalle', args=[insc.pk])).status_code, 200)
+        resp_ver = self.client.get(reverse('ges:verificar_ges', args=[pac_g.pk]))
+        self.assertEqual(resp_ver.status_code, 200)
+        self.assertIn('Autorizado', resp_ver.content.decode())
+        resp_q = self.client.get(reverse('ges:inscripcion_list') + '?q=GES-61')
+        self.assertIn('Sofía', resp_q.content.decode())
+
+        # 4. Acreditar desde ficha paciente con patologia_id vacío no lanza 500
+        self.client.force_login(self.admin)
+        resp_empty = self.client.post(reverse('core:paciente_detalle', args=[pac_g.pk]), {
+            'accion': 'inscribir_ges',
+            'patologia_id': '',
+        })
+        self.assertEqual(resp_empty.status_code, 302)

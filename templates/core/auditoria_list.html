@@ -6,6 +6,13 @@
         <h1 class="page-title"><i class="bi bi-shield-check"></i>Auditoría y Bitácora de Actividades</h1>
         <p class="page-subtitle">Supervisión detallada de las acciones realizadas por cada funcionario y estudiante en la farmacia</p>
     </div>
+    {% if user.rol == 'admin' %}
+    <div class="page-actions">
+        <a href="{% url 'reportes:exportar_evidencia_taller' %}" class="btn btn-soft-success">
+            <i class="bi bi-file-earmark-excel-fill"></i>Descargar Evidencia del Taller (Excel)
+        </a>
+    </div>
+    {% endif %}
 </div>
 
 <!-- Filtros de Auditoría -->

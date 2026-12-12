@@ -24,6 +24,7 @@ def ensure_database():
         return True
 
     import psycopg2
+    from psycopg2 import sql
     from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 
     db_name = os.environ.get('DB_NAME', 'cesfam_farmacia_db')
@@ -31,6 +32,7 @@ def ensure_database():
     password = os.environ.get('DB_PASSWORD', '')
     host = os.environ.get('DB_HOST', 'localhost')
     port = os.environ.get('DB_PORT', '5432')
+    sslmode = os.environ.get('DB_SSLMODE', 'require')
 
     try:
         conn = psycopg2.connect(
@@ -39,6 +41,7 @@ def ensure_database():
             password=password,
             host=host,
             port=port,
+            sslmode=sslmode,
         )
         conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
         cur = conn.cursor()
@@ -46,7 +49,7 @@ def ensure_database():
         exists = cur.fetchone()
 
         if not exists:
-            cur.execute(f'CREATE DATABASE "{db_name}";')
+            cur.execute(sql.SQL('CREATE DATABASE {};').format(sql.Identifier(db_name)))
             print(f"[OK] Base de datos '{db_name}' creada exitosamente en PostgreSQL.")
         else:
             print(f"[OK] Base de datos '{db_name}' ya existe en PostgreSQL.")

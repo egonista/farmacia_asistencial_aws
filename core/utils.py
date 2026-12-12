@@ -166,6 +166,43 @@ def registrar_auditoria(usuario, accion, entidad, valores_anteriores=None, valor
         pass
 
 
+def registrar_auditoria_libro_controlados(usuario, registro, origen):
+    """
+    Registra explícitamente en AuditoriaInmutable cada asiento automático en el
+    Libro Oficial de Controlados (Folio #X, medicamento, lote y variación de saldo),
+    permitiendo al Administrador (Docente) supervisarlo desde /auditoria/ sin acceder
+    operativamente a /controlados/libro/.
+    """
+    qf_resp = getattr(registro, 'quimico_responsable', None)
+    qf_nombre = (
+        qf_resp.get_full_name() or qf_resp.username
+        if qf_resp is not None
+        else ''
+    )
+    valores_nuevos = {
+        'saldo': registro.saldo_posterior,
+        'folio_controlados': f'#{registro.folio}',
+        'medicamento': str(registro.medicamento),
+        'lote': registro.lote.numero_lote,
+        'cantidad': registro.cantidad,
+        'origen': origen,
+        'quimico_responsable': qf_nombre,
+        'firma_registrada': bool(getattr(registro, 'firma_qf', '')),
+    }
+    if getattr(registro, 'receta_id', None):
+        valores_nuevos['receta'] = registro.receta.numero_receta
+    if getattr(registro, 'paciente_id', None):
+        valores_nuevos['paciente'] = str(registro.paciente)
+
+    registrar_auditoria(
+        usuario,
+        f'Asiento automático en Libro de Controlados ({origen})',
+        f'Folio #{registro.folio} — {registro.medicamento.nombre_generico}',
+        valores_anteriores={'saldo': registro.saldo_anterior},
+        valores_nuevos=valores_nuevos,
+    )
+
+
 # ============================================================
 # HELPERS DE FECHA
 # ============================================================

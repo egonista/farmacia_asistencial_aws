@@ -14,7 +14,7 @@ from .models import (
     Medicamento, Lote, Ubicacion, MovimientoStock, CategoriaMedicamento,
     OrdenAbastecimiento, DetalleOrdenAbastecimiento
 )
-from core.utils import registrar_auditoria
+from core.utils import registrar_auditoria, registrar_auditoria_libro_controlados
 from core.decorators import rol_requerido, denegar_acceso
 
 
@@ -207,7 +207,7 @@ def medicamento_list(request):
 
                     if med.es_controlado:
                         from controlados.models import LibroControlados
-                        LibroControlados.objects.create(
+                        reg_ctrl = LibroControlados.objects.create(
                             folio=LibroControlados.siguiente_folio(),
                             medicamento=med,
                             lote=lote,
@@ -219,6 +219,7 @@ def medicamento_list(request):
                             verificacion_2fa=True,
                             observaciones=f'Ingreso inicial desde Arsenal — Lote {lote.numero_lote}: {motivo_lote}',
                         )
+                        registrar_auditoria_libro_controlados(request.user, reg_ctrl, 'Ingreso Inicial en Arsenal')
 
                     registrar_auditoria(
                         request.user,
@@ -271,8 +272,8 @@ def medicamento_list(request):
             Q(nombre_generico__icontains=query) |
             Q(nombre_comercial__icontains=query)
         )
-    if categoria_id:
-        medicamentos = medicamentos.filter(categoria_id=categoria_id)
+    if categoria_id.isdigit():
+        medicamentos = medicamentos.filter(categoria_id=int(categoria_id))
 
     # Filtrar por quiebre de stock (se hace en Python por ser propiedad calculada)
     medicamentos_list = list(medicamentos)
@@ -313,14 +314,18 @@ def medicamento_detalle(request, pk):
         accion = request.POST.get('accion')
         if accion == 'editar_medicamento':
             try:
+                stock_min = int(request.POST.get('stock_minimo', medicamento.stock_minimo))
+                stock_max = int(request.POST.get('stock_maximo', medicamento.stock_maximo))
+                if stock_min <= 0 or stock_max < stock_min:
+                    raise ValueError('El stock mínimo debe ser mayor a 0 y el stock máximo mayor o igual al mínimo.')
                 ant = {'nombre': medicamento.nombre_generico, 'stock_minimo': medicamento.stock_minimo}
                 medicamento.nombre_generico = request.POST.get('nombre_generico', medicamento.nombre_generico).strip()
                 medicamento.nombre_comercial = request.POST.get('nombre_comercial', medicamento.nombre_comercial).strip()
                 medicamento.concentracion = request.POST.get('concentracion', medicamento.concentracion).strip()
                 medicamento.forma_farmaceutica = request.POST.get('forma_farmaceutica', medicamento.forma_farmaceutica).strip()
-                medicamento.stock_minimo = int(request.POST.get('stock_minimo', medicamento.stock_minimo))
-                medicamento.stock_maximo = int(request.POST.get('stock_maximo', medicamento.stock_maximo))
-                if request.POST.get('categoria'):
+                medicamento.stock_minimo = stock_min
+                medicamento.stock_maximo = stock_max
+                if request.POST.get('categoria') and str(request.POST.get('categoria')).isdigit():
                     medicamento.categoria_id = int(request.POST.get('categoria'))
                 tipo_ctrl, es_ctrl = _resolver_control_medicamento(request, medicamento.nombre_generico)
                 medicamento.tipo_control = tipo_ctrl
@@ -334,31 +339,64 @@ def medicamento_detalle(request, pk):
                     valores_nuevos={'nombre': medicamento.nombre_generico, 'stock_minimo': medicamento.stock_minimo}
                 )
                 messages.success(request, 'Parámetros del medicamento actualizados correctamente.')
+            except ValueError as ve:
+                messages.error(request, str(ve))
             except Exception as e:
                 messages.error(request, f'Error al editar medicamento: {e}')
             return redirect('farmacia:medicamento_detalle', pk=medicamento.pk)
 
         elif accion == 'ajustar_lote':
             try:
-                lote = get_object_or_404(Lote, pk=request.POST.get('lote_id'), medicamento=medicamento)
+                lote = get_object_or_404(
+                    Lote.objects.select_for_update().select_related('ubicacion'),
+                    pk=request.POST.get('lote_id'),
+                    medicamento=medicamento,
+                )
                 nueva_cant = int(request.POST.get('cantidad_actual', lote.cantidad_actual))
-                motivo = request.POST.get('motivo', 'Ajuste manual de inventario').strip()
+                motivo = request.POST.get('motivo', 'Ajuste manual de inventario').strip() or 'Ajuste manual de inventario'
                 cant_ant = lote.cantidad_actual
                 lote.cantidad_actual = max(0, nueva_cant)
                 if request.POST.get('fecha_vencimiento'):
                     lote.fecha_vencimiento = request.POST.get('fecha_vencimiento')
                 lote.save()
 
+                variacion = lote.cantidad_actual - cant_ant
                 MovimientoStock.objects.create(
                     lote=lote,
                     tipo=MovimientoStock.TipoMovimiento.AJUSTE,
-                    cantidad=lote.cantidad_actual - cant_ant,
+                    cantidad=variacion,
                     cantidad_anterior=cant_ant,
                     cantidad_posterior=lote.cantidad_actual,
                     motivo=motivo,
                     usuario=request.user,
-                    ubicacion_origen=lote.ubicacion,
+                    ubicacion_origen=lote.ubicacion if variacion < 0 else None,
+                    ubicacion_destino=lote.ubicacion if variacion > 0 else None,
                 )
+                if medicamento.es_controlado and variacion != 0:
+                    from controlados.models import LibroControlados
+                    from core.models import Usuario
+                    qf_resp = (
+                        request.user
+                        if request.user.rol == 'quimico'
+                        else (Usuario.objects.filter(rol='quimico', is_active=True).first() or request.user)
+                    )
+                    reg_ctrl = LibroControlados.objects.create(
+                        folio=LibroControlados.siguiente_folio(),
+                        medicamento=medicamento,
+                        lote=lote,
+                        tipo_movimiento=(
+                            LibroControlados.TipoMovimiento.MERMA
+                            if variacion < 0
+                            else LibroControlados.TipoMovimiento.INGRESO
+                        ),
+                        cantidad=abs(variacion),
+                        saldo_anterior=cant_ant,
+                        saldo_posterior=lote.cantidad_actual,
+                        quimico_responsable=qf_resp,
+                        verificacion_2fa=True,
+                        observaciones=f'Ajuste manual desde ficha de medicamento: {motivo}',
+                    )
+                    registrar_auditoria_libro_controlados(request.user, reg_ctrl, 'Ajuste desde Ficha de Medicamento')
                 registrar_auditoria(
                     request.user,
                     'Ajuste Manual de Stock en Lote',
@@ -414,8 +452,8 @@ def lote_list(request):
             Q(numero_lote__icontains=query) |
             Q(medicamento__nombre_generico__icontains=query)
         )
-    if ubicacion_id:
-        lotes = lotes.filter(ubicacion_id=ubicacion_id)
+    if ubicacion_id.isdigit():
+        lotes = lotes.filter(ubicacion_id=int(ubicacion_id))
     if alerta and alerta != 'cuarentena':
         if alerta == 'vencido':
             lotes = lotes.filter(fecha_vencimiento__lte=hoy)
@@ -509,7 +547,7 @@ def lote_cuarentena(request, pk):
 
     if lote.medicamento.es_controlado and stock_retirado > 0:
         from controlados.models import LibroControlados
-        LibroControlados.objects.create(
+        reg_ctrl = LibroControlados.objects.create(
             folio=LibroControlados.siguiente_folio(),
             medicamento=lote.medicamento,
             lote=lote,
@@ -521,6 +559,7 @@ def lote_cuarentena(request, pk):
             verificacion_2fa=True,
             observaciones=f'Baja a Cuarentena: {motivo_final}',
         )
+        registrar_auditoria_libro_controlados(request.user, reg_ctrl, 'Merma / Baja a Cuarentena')
 
     registrar_auditoria(
         request.user,
@@ -635,7 +674,7 @@ def lote_ajustar(request, pk):
             if request.user.rol == 'quimico'
             else (Usuario.objects.filter(rol='quimico', is_active=True).first() or request.user)
         )
-        LibroControlados.objects.create(
+        reg_ctrl = LibroControlados.objects.create(
             folio=LibroControlados.siguiente_folio(),
             medicamento=lote.medicamento,
             lote=lote,
@@ -651,6 +690,7 @@ def lote_ajustar(request, pk):
             verificacion_2fa=True,
             observaciones=f'Ajuste / Merma de inventario: {motivo}',
         )
+        registrar_auditoria_libro_controlados(request.user, reg_ctrl, 'Ajuste / Merma de Stock')
 
     registrar_auditoria(
         request.user,
@@ -670,7 +710,7 @@ def lote_ajustar(request, pk):
         messages.warning(
             request,
             f'Alerta de quiebre: {lote.medicamento.nombre_generico} quedó con {lote.medicamento.stock_total} unid. '
-            f'(mínimo ministerial: {lote.medicamento.stock_minimo}). Puedes gestionar reposición en Pedidos CENABAST.'
+            f'(mínimo ministerial: {lote.medicamento.stock_minimo}). Puede gestionar reposición en Pedidos CENABAST.'
         )
     return redirect(destino)
 
@@ -764,7 +804,7 @@ def lote_crear(request):
 
             if medicamento.es_controlado and request.user.rol in ('quimico', 'admin'):
                 from controlados.models import LibroControlados
-                LibroControlados.objects.create(
+                reg_ctrl = LibroControlados.objects.create(
                     folio=LibroControlados.siguiente_folio(),
                     medicamento=medicamento,
                     lote=lote,
@@ -776,6 +816,7 @@ def lote_crear(request):
                     verificacion_2fa=True,
                     observaciones=f'Ingreso manual ({request.user.get_rol_display()}) lote {lote.numero_lote} — {motivo_ingreso}',
                 )
+                registrar_auditoria_libro_controlados(request.user, reg_ctrl, 'Ingreso Manual de Lote')
 
             registrar_auditoria(
                 request.user,
@@ -906,7 +947,7 @@ def traspaso(request):
                         if request.user.rol == 'quimico'
                         else (Usuario.objects.filter(rol=Usuario.Rol.QUIMICO_FARMACEUTICO, is_active=True).first() or request.user)
                     )
-                    LibroControlados.objects.create(
+                    reg_ctrl_eg = LibroControlados.objects.create(
                         folio=LibroControlados.siguiente_folio(),
                         medicamento=lote.medicamento,
                         lote=lote,
@@ -918,7 +959,8 @@ def traspaso(request):
                         verificacion_2fa=(request.user.rol == 'quimico'),
                         observaciones=f'Traspaso interno controlado: salida desde {origen.nombre} hacia {destino.nombre}',
                     )
-                    LibroControlados.objects.create(
+                    registrar_auditoria_libro_controlados(request.user, reg_ctrl_eg, f'Traspaso — Salida de {origen.nombre}')
+                    reg_ctrl_ing = LibroControlados.objects.create(
                         folio=LibroControlados.siguiente_folio(),
                         medicamento=lote.medicamento,
                         lote=lote_destino,
@@ -930,6 +972,7 @@ def traspaso(request):
                         verificacion_2fa=(request.user.rol == 'quimico'),
                         observaciones=f'Traspaso interno controlado: ingreso a {destino.nombre} desde {origen.nombre}',
                     )
+                    registrar_auditoria_libro_controlados(request.user, reg_ctrl_ing, f'Traspaso — Ingreso a {destino.nombre}')
 
                 registrar_auditoria(
                     request.user, 'Traspaso interno de inventario', f'Lote {lote.numero_lote}',
@@ -1241,7 +1284,7 @@ def generar_orden_automatica(request):
             messages.warning(
                 request,
                 f'Ya existe una orden {estado_txt} ({ord_act.numero_orden}) que cubre los mismos fármacos en quiebre. '
-                f'Puedes revisarla, editarla o recepcionarla directamente.'
+                f'Puede revisarla, editarla o recepcionarla directamente.'
             )
             return redirect('farmacia:orden_detalle', pk=ord_act.pk)
 
@@ -1280,7 +1323,7 @@ def generar_orden_automatica(request):
 
     messages.info(
         request,
-        f'Propuesta {orden.numero_orden} generada en estado PENDIENTE (Editable). Puedes revisar, cambiar cantidades, eliminar ítems o agregar nuevos medicamentos antes de visarla.'
+        f'Propuesta {orden.numero_orden} generada en estado PENDIENTE (Editable). Puede revisar, cambiar cantidades, eliminar ítems o agregar nuevos medicamentos antes de visarla.'
     )
     return redirect('farmacia:orden_detalle', pk=orden.pk)
 
@@ -1546,24 +1589,38 @@ def orden_detalle(request, pk):
 
             hoy = date.today()
             lotes_creados = []
+            items_preparados = []
 
+            # Pre-validar todos los ítems antes de escribir para garantizar atomicidad completa
             for det in detalles:
                 num_lote = request.POST.get(f'lote_{det.id}', f'CEN-2026-{orden.id:02d}{det.id:02d}').strip().upper()
-                f_venc = request.POST.get(f'vencimiento_{det.id}') or (hoy + timedelta(days=365)).isoformat()
-                cant_rec = int(request.POST.get(f'cantidad_{det.id}', det.cantidad_solicitada) or 0)
+                f_venc_str = (request.POST.get(f'vencimiento_{det.id}') or (hoy + timedelta(days=365)).isoformat()).strip()
+                try:
+                    f_venc = date.fromisoformat(f_venc_str)
+                except ValueError:
+                    messages.error(request, f'Fecha de vencimiento inválida para {det.medicamento.nombre_generico}.')
+                    return redirect('farmacia:orden_detalle', pk=orden.pk)
+                try:
+                    cant_rec = int(request.POST.get(f'cantidad_{det.id}', det.cantidad_solicitada) or 0)
+                except (TypeError, ValueError):
+                    cant_rec = 0
                 if cant_rec <= 0:
                     messages.error(request, f'La cantidad recibida para {det.medicamento.nombre_generico} debe ser mayor a cero.')
                     return redirect('farmacia:orden_detalle', pk=orden.pk)
 
-                nuevo_lote = Lote.objects.select_for_update().filter(
+                lote_existente = Lote.objects.select_for_update().filter(
                     medicamento=det.medicamento,
                     numero_lote__iexact=num_lote,
                     ubicacion=bodega,
                 ).first()
+                if lote_existente is not None and (lote_existente.en_cuarentena or not lote_existente.activo):
+                    messages.error(request, f'El lote {num_lote} en {bodega.nombre} se encuentra en cuarentena o inactivo; ingrese un número de lote distinto.')
+                    return redirect('farmacia:orden_detalle', pk=orden.pk)
+
+                items_preparados.append((det, num_lote, f_venc, cant_rec, lote_existente))
+
+            for det, num_lote, f_venc, cant_rec, nuevo_lote in items_preparados:
                 if nuevo_lote is not None:
-                    if nuevo_lote.en_cuarentena or not nuevo_lote.activo:
-                        messages.error(request, f'El lote {num_lote} en {bodega.nombre} se encuentra en cuarentena o inactivo; ingrese un número de lote distinto.')
-                        return redirect('farmacia:orden_detalle', pk=orden.pk)
                     stock_ant = nuevo_lote.cantidad_actual
                     nuevo_lote.cantidad_actual += cant_rec
                     nuevo_lote.save()
@@ -1596,7 +1653,7 @@ def orden_detalle(request, pk):
                 )
                 if det.medicamento.es_controlado:
                     from controlados.models import LibroControlados
-                    LibroControlados.objects.create(
+                    reg_ctrl = LibroControlados.objects.create(
                         folio=LibroControlados.siguiente_folio(),
                         medicamento=det.medicamento,
                         lote=nuevo_lote,
@@ -1609,6 +1666,7 @@ def orden_detalle(request, pk):
                         firma_qf=orden.firma_qf or '',
                         observaciones=f'Recepción Remesa CENABAST Orden {orden.numero_orden} (Guía {guia})',
                     )
+                    registrar_auditoria_libro_controlados(request.user, reg_ctrl, f'Recepción CENABAST {orden.numero_orden}')
                 lotes_creados.append(f'{num_lote} (+{cant_rec})')
 
             orden.estado = OrdenAbastecimiento.EstadoOrden.RECEPCIONADA

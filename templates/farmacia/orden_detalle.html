@@ -336,7 +336,7 @@
                 {% empty %}
                 <tr>
                     <td colspan="{% if orden.estado == 'pendiente' %}8{% else %}7{% endif %}" class="text-center py-4 text-muted">
-                        La orden no tiene medicamentos asignados. Usa <strong>"+ Agregar Fármaco"</strong> en la barra superior para añadir ítems.
+                        La orden no tiene medicamentos asignados. Utilice <strong>"+ Agregar Fármaco"</strong> en la barra superior para agregar ítems.
                     </td>
                 </tr>
                 {% endfor %}
@@ -396,7 +396,7 @@
                 <input type="hidden" name="accion" value="aprobar">
                 <div class="modal-body">
                     <p class="small text-muted mb-3">
-                        Dibuja tu firma manuscrita para visar y aprobar la orden <strong>{{ orden.numero_orden }}</strong> hacia <strong>{{ orden.proveedor }}</strong>. La firma quedará impresa en el documento oficial.
+                        Dibuje su firma manuscrita para visar y aprobar la orden <strong>{{ orden.numero_orden }}</strong> hacia <strong>{{ orden.proveedor }}</strong>. La firma quedará impresa en el documento oficial.
                     </p>
                     {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita Dirección Técnica (Q.F.)" firmante=user.get_full_name|default:user.username requerido=True altura="130" %}
                 </div>

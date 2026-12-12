@@ -18,6 +18,16 @@ from core.models import AuditoriaInmutable, EscenarioSimulacion
 from core.decorators import rol_requerido
 
 
+_PREFIJOS_FORMULA_EXCEL = ('=', '+', '-', '@', '\t', '\r')
+
+
+def _sanitizar_celda_excel(valor):
+    """Previene inyección de fórmulas en Excel anteponiendo apóstrofo a prefijos peligrosos."""
+    if isinstance(valor, str) and valor and valor[0] in _PREFIJOS_FORMULA_EXCEL:
+        return f"'{valor}"
+    return valor
+
+
 @rol_requerido(
     'admin', 'quimico',
     motivo='Los reportes gerenciales y normativos están reservados al Administrador y al Químico Farmacéutico.'
@@ -111,11 +121,11 @@ def exportar_excel(request):
         cell.alignment = Alignment(horizontal='center')
 
     for row, med in enumerate(Medicamento.objects.filter(activo=True).select_related('categoria'), 2):
-        ws.cell(row=row, column=1, value=med.codigo)
-        ws.cell(row=row, column=2, value=med.nombre_generico)
-        ws.cell(row=row, column=3, value=med.concentracion)
-        ws.cell(row=row, column=4, value=med.forma_farmaceutica)
-        ws.cell(row=row, column=5, value=med.categoria.nombre)
+        ws.cell(row=row, column=1, value=_sanitizar_celda_excel(med.codigo))
+        ws.cell(row=row, column=2, value=_sanitizar_celda_excel(med.nombre_generico))
+        ws.cell(row=row, column=3, value=_sanitizar_celda_excel(med.concentracion))
+        ws.cell(row=row, column=4, value=_sanitizar_celda_excel(med.forma_farmaceutica))
+        ws.cell(row=row, column=5, value=_sanitizar_celda_excel(med.categoria.nombre))
         ws.cell(row=row, column=6, value=med.stock_total)
         ws.cell(row=row, column=7, value=med.stock_minimo)
         ws.cell(row=row, column=8, value='SÍ' if med.en_quiebre else 'NO')
@@ -130,13 +140,13 @@ def exportar_excel(request):
         cell.font = header_font
 
     for row, lote in enumerate(Lote.objects.filter(activo=True).select_related('medicamento', 'ubicacion').order_by('fecha_vencimiento'), 2):
-        ws2.cell(row=row, column=1, value=lote.numero_lote)
-        ws2.cell(row=row, column=2, value=lote.medicamento.nombre_generico)
-        ws2.cell(row=row, column=3, value=lote.ubicacion.nombre)
+        ws2.cell(row=row, column=1, value=_sanitizar_celda_excel(lote.numero_lote))
+        ws2.cell(row=row, column=2, value=_sanitizar_celda_excel(lote.medicamento.nombre_generico))
+        ws2.cell(row=row, column=3, value=_sanitizar_celda_excel(lote.ubicacion.nombre))
         ws2.cell(row=row, column=4, value=lote.cantidad_actual)
         ws2.cell(row=row, column=5, value=lote.fecha_vencimiento.strftime('%d/%m/%Y'))
         ws2.cell(row=row, column=6, value=lote.dias_para_vencer)
-        ws2.cell(row=row, column=7, value=lote.alerta_vencimiento.upper())
+        ws2.cell(row=row, column=7, value=_sanitizar_celda_excel(lote.alerta_vencimiento.upper()))
 
     # Ajustar anchos
     for ws_sheet in [ws, ws2]:
@@ -228,10 +238,10 @@ def exportar_evidencia_taller(request):
         ('Actividades Clínicas/Operativas Auditadas', len(auditoria)),
     ]
     for idx, (k, v) in enumerate(resumen_filas, 2):
-        c1 = ws1.cell(row=idx, column=1, value=k)
+        c1 = ws1.cell(row=idx, column=1, value=_sanitizar_celda_excel(k))
         c1.font = bold_font
         c1.fill = sub_fill
-        ws1.cell(row=idx, column=2, value=v)
+        ws1.cell(row=idx, column=2, value=_sanitizar_celda_excel(v))
     autoajustar(ws1)
 
     # Hoja 2: Actividad del Taller
@@ -240,10 +250,10 @@ def exportar_evidencia_taller(request):
     for idx, r in enumerate(auditoria, 2):
         ts = timezone.localtime(r.timestamp).strftime('%d/%m/%Y %H:%M')
         ws2.cell(row=idx, column=1, value=ts)
-        ws2.cell(row=idx, column=2, value=r.usuario_username)
-        ws2.cell(row=idx, column=3, value=ROLES_ES.get(r.rol, r.rol))
-        ws2.cell(row=idx, column=4, value=r.accion)
-        ws2.cell(row=idx, column=5, value=r.entidad_afectada)
+        ws2.cell(row=idx, column=2, value=_sanitizar_celda_excel(r.usuario_username))
+        ws2.cell(row=idx, column=3, value=_sanitizar_celda_excel(ROLES_ES.get(r.rol, r.rol)))
+        ws2.cell(row=idx, column=4, value=_sanitizar_celda_excel(r.accion))
+        ws2.cell(row=idx, column=5, value=_sanitizar_celda_excel(r.entidad_afectada))
     autoajustar(ws2)
 
     # Hoja 3: Dispensaciones
@@ -254,11 +264,11 @@ def exportar_evidencia_taller(request):
         tercero = d.tercero_autorizado.nombre_completo if d.retiro_tercero and d.tercero_autorizado else 'Paciente directo'
         ws3.cell(row=idx, column=1, value=d.id)
         ws3.cell(row=idx, column=2, value=ts)
-        ws3.cell(row=idx, column=3, value=d.receta.numero_receta)
-        ws3.cell(row=idx, column=4, value=d.receta.paciente.nombre_completo)
-        ws3.cell(row=idx, column=5, value=d.receta.paciente.rut)
-        ws3.cell(row=idx, column=6, value=d.usuario_dispensador.get_full_name() or d.usuario_dispensador.username)
-        ws3.cell(row=idx, column=7, value=tercero)
+        ws3.cell(row=idx, column=3, value=_sanitizar_celda_excel(d.receta.numero_receta))
+        ws3.cell(row=idx, column=4, value=_sanitizar_celda_excel(d.receta.paciente.nombre_completo))
+        ws3.cell(row=idx, column=5, value=_sanitizar_celda_excel(d.receta.paciente.rut))
+        ws3.cell(row=idx, column=6, value=_sanitizar_celda_excel(d.usuario_dispensador.get_full_name() or d.usuario_dispensador.username))
+        ws3.cell(row=idx, column=7, value=_sanitizar_celda_excel(tercero))
         ws3.cell(row=idx, column=8, value=f'${d.copago}')
     autoajustar(ws3)
 
@@ -271,13 +281,13 @@ def exportar_evidencia_taller(request):
         destino = reg.paciente.nombre_completo if reg.paciente else (reg.observaciones or 'Recepción en bodega')
         ws4.cell(row=fila, column=1, value=reg.folio)
         ws4.cell(row=fila, column=2, value=ts)
-        ws4.cell(row=fila, column=3, value=reg.get_tipo_movimiento_display())
-        ws4.cell(row=fila, column=4, value=f'{reg.medicamento.nombre_generico} {reg.medicamento.concentracion}')
-        ws4.cell(row=fila, column=5, value=reg.lote.numero_lote)
+        ws4.cell(row=fila, column=3, value=_sanitizar_celda_excel(reg.get_tipo_movimiento_display()))
+        ws4.cell(row=fila, column=4, value=_sanitizar_celda_excel(f'{reg.medicamento.nombre_generico} {reg.medicamento.concentracion}'))
+        ws4.cell(row=fila, column=5, value=_sanitizar_celda_excel(reg.lote.numero_lote))
         ws4.cell(row=fila, column=6, value=reg.cantidad)
         ws4.cell(row=fila, column=7, value=reg.saldo_posterior)
-        ws4.cell(row=fila, column=8, value=destino)
-        ws4.cell(row=fila, column=9, value=reg.quimico_responsable.get_full_name() or reg.quimico_responsable.username)
+        ws4.cell(row=fila, column=8, value=_sanitizar_celda_excel(destino))
+        ws4.cell(row=fila, column=9, value=_sanitizar_celda_excel(reg.quimico_responsable.get_full_name() or reg.quimico_responsable.username))
         fila += 1
 
     fila += 2
@@ -286,11 +296,11 @@ def exportar_evidencia_taller(request):
     for c in consumos_carro:
         ts = timezone.localtime(c.fecha).strftime('%d/%m/%Y %H:%M')
         ws4.cell(row=fila, column=1, value=ts)
-        ws4.cell(row=fila, column=2, value=c.carro.nombre)
-        ws4.cell(row=fila, column=3, value=f'{c.item.medicamento.nombre_generico} {c.item.medicamento.concentracion}')
+        ws4.cell(row=fila, column=2, value=_sanitizar_celda_excel(c.carro.nombre))
+        ws4.cell(row=fila, column=3, value=_sanitizar_celda_excel(f'{c.item.medicamento.nombre_generico} {c.item.medicamento.concentracion}'))
         ws4.cell(row=fila, column=4, value=c.cantidad_consumida)
-        ws4.cell(row=fila, column=5, value=c.motivo)
-        ws4.cell(row=fila, column=6, value=c.personal_clinico.get_full_name() or c.personal_clinico.username)
+        ws4.cell(row=fila, column=5, value=_sanitizar_celda_excel(c.motivo))
+        ws4.cell(row=fila, column=6, value=_sanitizar_celda_excel(c.personal_clinico.get_full_name() or c.personal_clinico.username))
         fila += 1
     autoajustar(ws4)
 

@@ -3,6 +3,7 @@ Comando de inicialización y población de datos para el Sistema CESFAM Farmacia
 Puebla PostgreSQL y MongoDB con datos clínicos chilenos realistas.
 Autores: Egon Muñoz Muttel y Renato Suazo Burgos - INACAP 2026.
 """
+import os
 from datetime import date, timedelta, datetime, timezone
 import pyotp
 from django.core.management.base import BaseCommand
@@ -58,8 +59,19 @@ class Command(BaseCommand):
             if not SeccionCurso.objects.filter(nombre__iexact=nom_sec).exists():
                 SeccionCurso.objects.create(nombre=nom_sec, descripcion=desc_sec, activa=True)
 
-        # PIN por defecto hasheado para 2FA
-        pin_hash = make_password('123456')
+        # Credenciales parametrizadas por entorno (con fallback solo para taller local)
+        seed_password_env = os.environ.get('SEED_USER_PASSWORD', '').strip()
+        seed_qf_pin_env = os.environ.get('SEED_QF_PIN', '').strip()
+        seed_password = seed_password_env or 'Inacap2026!'
+        seed_qf_pin = seed_qf_pin_env or '123456'
+        if not seed_password_env or not seed_qf_pin_env:
+            self.stdout.write(self.style.WARNING(
+                "  [AVISO] SEED_USER_PASSWORD y/o SEED_QF_PIN no definidos en entorno; "
+                "usando valores de respaldo de taller local."
+            ))
+
+        # PIN hasheado para 2FA de Químico Farmacéutico
+        pin_hash = make_password(seed_qf_pin)
 
         usuarios_data = [
             {
@@ -134,12 +146,12 @@ class Command(BaseCommand):
                 user.seccion = u_data['seccion']
                 user.save(update_fields=['seccion'])
             if created or not preservar_usuarios:
-                user.set_password('Inacap2026!')
+                user.set_password(seed_password)
                 if u_data.get('pin_seguridad'):
                     user.pin_seguridad = u_data['pin_seguridad']
                 user.save()
             elif not user.has_usable_password():
-                user.set_password('Inacap2026!')
+                user.set_password(seed_password)
                 user.save()
             usuarios_creados[u_data['username']] = user
             self.stdout.write(f"  - Usuario {user.username} ({user.get_rol_display()}) OK")
@@ -852,12 +864,17 @@ class Command(BaseCommand):
             paciente=paciente_maria,
             patologia=ges_dm2,
             defaults={
-                'fecha_inscripcion': hoy - timedelta(days=360),
-                'fecha_inicio_periodo': hoy - timedelta(days=360),
-                'fecha_fin_periodo': hoy + timedelta(days=5),
+                'fecha_inscripcion': hoy - timedelta(days=330),
+                'fecha_inicio_periodo': hoy - timedelta(days=330),
+                'fecha_fin_periodo': hoy + timedelta(days=35),
                 'activa': True,
             }
         )
+        if insc_maria_dm2.fecha_fin_periodo < hoy + timedelta(days=7):
+            insc_maria_dm2.fecha_inicio_periodo = hoy - timedelta(days=330)
+            insc_maria_dm2.fecha_fin_periodo = hoy + timedelta(days=35)
+            insc_maria_dm2.activa = True
+            insc_maria_dm2.save(update_fields=['fecha_inicio_periodo', 'fecha_fin_periodo', 'activa'])
         for i in range(1, 13):
             CuotaGES.objects.get_or_create(
                 inscripcion=insc_maria_dm2,

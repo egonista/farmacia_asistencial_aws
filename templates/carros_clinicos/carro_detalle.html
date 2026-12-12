@@ -488,7 +488,7 @@
                 {% csrf_token %}
                 <div class="modal-body">
                     <p class="small mb-0">
-                        ¿Confirmas quitar <strong id="delItemMedNombre"></strong> de la plantilla canónica de <strong>{{ carro.nombre }}</strong>?
+                        ¿Confirma quitar <strong id="delItemMedNombre"></strong> de la plantilla canónica de <strong>{{ carro.nombre }}</strong>?
                     </p>
                 </div>
                 <div class="modal-footer">
@@ -559,11 +559,11 @@
                         <strong>{{ carro.nombre }}</strong> posee historial clínico de consumos o reposiciones, por lo que no puede eliminarse físicamente.
                     </div>
                     <p class="small text-muted mb-0">
-                        Puedes <strong>desactivarlo</strong> para ocultarlo de la operación diaria conservando intacta su trazabilidad en auditoría.
+                        Puede <strong>desactivarlo</strong> para ocultarlo de la operación diaria conservando intacta su trazabilidad en auditoría.
                     </p>
                     {% else %}
                     <p class="small mb-0">
-                        ¿Confirmas la eliminación definitiva de <strong>{{ carro.nombre }}</strong> y su plantilla de ítems? Esta acción quedará registrada en auditoría.
+                        ¿Confirma la eliminación definitiva de <strong>{{ carro.nombre }}</strong> y su plantilla de ítems? Esta acción quedará registrada en auditoría.
                     </p>
                     {% endif %}
                 </div>

@@ -4,18 +4,21 @@
 <div class="page-header">
     <div class="page-title-group">
         <h1 class="page-title"><i class="bi bi-shield-check"></i>Verificación de Cobertura GES/AUGE</h1>
-        <p class="page-subtitle">Comprobación automática previa al despacho de canastas farmacológicas</p>
+        <p class="page-subtitle">Comprobación automática de vigencia y cuotas previa al despacho de canastas farmacológicas</p>
     </div>
     <div class="page-actions">
+        <a href="{% url 'ges:inscripcion_list' %}" class="btn btn-surface">
+            <i class="bi bi-list-ul me-1"></i>Inscripciones GES
+        </a>
         <a href="{% url 'core:paciente_detalle' paciente.pk %}" class="btn btn-surface">
-            <i class="bi bi-person"></i>Ficha del Paciente
+            <i class="bi bi-person me-1"></i>Ficha del Paciente
         </a>
     </div>
 </div>
 
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body">
-            <div class="row align-items-center">
+            <div class="row align-items-center g-3">
                 <div class="col-md-3">
                     <span class="text-muted small d-block">Paciente:</span>
                     <strong>{{ paciente.nombre_completo }}</strong>
@@ -29,8 +32,8 @@
                     <span class="badge bg-primary">{{ paciente.get_prevision_display }}</span>
                 </div>
                 <div class="col-md-3">
-                    <span class="text-muted small d-block">Copago GES:</span>
-                    <span class="badge bg-success fs-6">$0 Copago (APS)</span>
+                    <span class="text-muted small d-block">Copago GES (Red Pública):</span>
+                    <span class="badge bg-success fs-6">$0 Copago (APS / FONASA)</span>
                 </div>
             </div>
         </div>
@@ -42,37 +45,51 @@
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-cesfam table-hover align-middle">
+                <table class="table table-cesfam table-hover align-middle mb-0">
                     <thead>
                         <tr>
                             <th>Patología GES</th>
                             <th>Medicamento de la Canasta</th>
-                            <th>Cuotas Autorizadas</th>
-                            <th>Cuotas Entregadas</th>
-                            <th>Saldo de Cuotas</th>
+                            <th>Dosis / Cuota</th>
+                            <th>Cuotas (Usadas / Total)</th>
+                            <th>Saldo</th>
+                            <th>Vigencia</th>
                             <th>Estado Despacho</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for r in resultados %}
                         <tr>
-                            <td><strong>{{ r.patologia }}</strong></td>
-                            <td>{{ r.medicamento }}</td>
-                            <td>{{ r.cuotas_autorizadas }}</td>
-                            <td>{{ r.cuotas_usadas }}</td>
+                            <td>
+                                <span class="badge bg-dark me-1">{{ r.codigo_patologia }}</span>
+                                <a href="{% url 'ges:inscripcion_detalle' r.inscripcion_pk %}" class="fw-bold text-decoration-none">{{ r.patologia }}</a>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">{{ r.medicamento }} {{ r.concentracion }}</div>
+                                <div class="text-muted small">Total anual: {{ r.total_anual }} {{ r.unidad }}</div>
+                            </td>
+                            <td class="small"><strong>{{ r.cantidad_por_cuota }}</strong> {{ r.unidad }}</td>
+                            <td class="small">{{ r.cuotas_usadas }} / {{ r.cuotas_autorizadas }}</td>
                             <td><strong class="{% if r.cuotas_restantes > 0 %}text-success{% else %}text-danger{% endif %}">{{ r.cuotas_restantes }}</strong></td>
+                            <td class="small text-nowrap">
+                                {% if r.periodo_vigente %}
+                                <span class="text-success">Hasta {{ r.fecha_fin_periodo|date:"d/m/Y" }}</span>
+                                {% else %}
+                                <span class="text-danger fw-bold">Vencido ({{ r.fecha_fin_periodo|date:"d/m/Y" }})</span>
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if r.puede_despachar %}
                                 <span class="badge bg-success"><i class="bi bi-check-lg me-1"></i>Autorizado</span>
                                 {% else %}
-                                <span class="badge bg-danger"><i class="bi bi-slash-circle me-1"></i>Bloqueado (Sin saldo)</span>
+                                <span class="badge bg-danger"><i class="bi bi-slash-circle me-1"></i>Bloqueado ({{ r.motivo_bloqueo }})</span>
                                 {% endif %}
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="6" class="text-center py-4 text-muted">
-                                El paciente no registra patologías GES activas adscritas en el establecimiento.
+                            <td colspan="7" class="text-center py-4 text-muted">
+                                El paciente no registra patologías GES activas con canastas farmacológicas en el establecimiento.
                             </td>
                         </tr>
                         {% endfor %}

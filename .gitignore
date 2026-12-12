@@ -37,3 +37,11 @@ Thumbs.db
 .vscode/
 .idea/
 *.sublime-*
+
+# Documentos locales de estudio, informes y presentación (no versionar en GitHub)
+Evidencias/
+*.docx
+*.pdf
+*.pptx
+GUIA_ESTUDIO_*.md
+INFORME_*.md

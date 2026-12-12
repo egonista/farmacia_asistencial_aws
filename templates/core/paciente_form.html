@@ -257,7 +257,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!rutVal || (typeof validarRut === 'function' && !validarRut(rutVal))) {
             rutInput.classList.remove('is-valid');
             rutInput.classList.add('is-invalid');
-            feedbackRut.textContent = 'El RUT ingresado no es válido. Verifique los dígitos y el guión (Ej: 12.345.678-9).';
+            feedbackRut.textContent = 'El RUT ingresado no es válido. Verifique los dígitos y el guion (Ej: 12.345.678-9).';
             ok = false;
         } else if (rutDuplicado) {
             rutInput.classList.add('is-invalid');

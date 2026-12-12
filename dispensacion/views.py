@@ -18,6 +18,7 @@ from core.utils import (
     validar_rut,
     formatear_rut,
     registrar_auditoria,
+    registrar_auditoria_libro_controlados,
     obtener_rol_efectivo,
     obtener_filtro_escenario,
 )
@@ -941,6 +942,7 @@ def dispensar_receta(request, receta_pk):
 
                 # Ejecutar descuentos de inventario, movimientos, cuotas GES y libro de controlados
                 resumen_stock = []
+                folios_controlados = []
                 for op in operaciones_preparadas:
                     detalle = op['detalle']
                     lote = op['lote']
@@ -998,7 +1000,7 @@ def dispensar_receta(request, receta_pk):
                     # Si es medicamento controlado, asentar automáticamente en el Libro de Controlados bajo Q.F. responsable
                     if detalle.medicamento.es_controlado:
                         qf_resp = request.user if request.user.rol == 'quimico' else (receta.qf_autorizador or request.user)
-                        LibroControlados.objects.create(
+                        reg_ctrl = LibroControlados.objects.create(
                             folio=LibroControlados.siguiente_folio(),
                             medicamento=detalle.medicamento,
                             lote=lote,
@@ -1012,6 +1014,12 @@ def dispensar_receta(request, receta_pk):
                             verificacion_2fa=True,
                             firma_qf=firma_disp if request.user.rol == 'quimico' else (receta.firma_qf or ''),
                             observaciones=f'Egreso por entrega de receta {receta.numero_receta}',
+                        )
+                        folios_controlados.append(f'Folio #{reg_ctrl.folio} ({detalle.medicamento.nombre_generico})')
+                        registrar_auditoria_libro_controlados(
+                            request.user,
+                            reg_ctrl,
+                            'Egreso por Dispensación',
                         )
 
                     if es_override and lote_fefo_sugerido:
@@ -1039,16 +1047,19 @@ def dispensar_receta(request, receta_pk):
                     receta.fecha_autorizacion_qf = timezone.now()
                 receta.save()
 
+                valores_aud_disp = {
+                    'dispensacion_id': dispensacion.id,
+                    'paciente': str(receta.paciente),
+                    'retiro_tercero': retiro_tercero,
+                    'tercero': str(tercero) if tercero else None,
+                }
+                if folios_controlados:
+                    valores_aud_disp['folios_controlados'] = folios_controlados
                 registrar_auditoria(
                     request.user,
                     'Dispensación realizada',
                     f'Receta {receta.numero_receta}',
-                    valores_nuevos={
-                        'dispensacion_id': dispensacion.id,
-                        'paciente': str(receta.paciente),
-                        'retiro_tercero': retiro_tercero,
-                        'tercero': str(tercero) if tercero else None,
-                    }
+                    valores_nuevos=valores_aud_disp
                 )
 
                 resumen_txt = f' Stock actualizado: {" · ".join(resumen_stock)}.' if resumen_stock else ''

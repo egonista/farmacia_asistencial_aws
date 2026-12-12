@@ -4,8 +4,11 @@ Sistema de Gestión y Simulación Asistencial para Farmacia de APS.
 Autores: Egon Muñoz Muttel y Renato Suazo Burgos - INACAP 2026
 """
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -19,14 +22,27 @@ if _env_file.exists():
         _k, _v = _line.split('=', 1)
         os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
-SECRET_KEY = os.environ.get(
-    'DJANGO_SECRET_KEY',
-    'django-insecure-cesfam-2026-egon-renato-proyecto-integrado-inacap',
-)
+DEBUG = os.environ.get('DJANGO_DEBUG', 'False').lower() in ('true', '1', 'yes')
 
-DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('true', '1', 'yes')
+_secret_key_env = os.environ.get('DJANGO_SECRET_KEY', '').strip()
+_is_test_run = any(arg in ('test', 'pytest') for arg in sys.argv)
+if not DEBUG:
+    if not _secret_key_env or _secret_key_env.startswith('django-insecure-'):
+        if _is_test_run:
+            SECRET_KEY = 'cesfam-test-only-ephemeral-key-0123456789abcdef0123456789'
+        else:
+            raise ImproperlyConfigured(
+                'Con DJANGO_DEBUG=False debe definir DJANGO_SECRET_KEY en el entorno '
+                'con una clave aleatoria segura que no comience por "django-insecure-".'
+            )
+    else:
+        SECRET_KEY = _secret_key_env
+else:
+    SECRET_KEY = _secret_key_env or 'django-insecure-dev-local-cesfam-2026'
 
-ALLOWED_HOSTS = [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '*').split(',') if h.strip()]
+ALLOWED_HOSTS = [
+    h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()
+]
 
 CSRF_TRUSTED_ORIGINS = [
     o.strip() for o in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()
@@ -170,6 +186,10 @@ REST_FRAMEWORK = {
     'PAGE_SIZE': 25,
     'DATETIME_FORMAT': '%d/%m/%Y %H:%M',
 }
+if not DEBUG:
+    REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = [
+        'rest_framework.renderers.JSONRenderer',
+    ]
 
 # --- Login / Logout ---
 LOGIN_URL = '/login/'
@@ -209,7 +229,11 @@ CORS_ALLOWED_ORIGINS = [
 # --- Almacenamiento de estáticos y media en Amazon S3 ---
 USE_S3 = os.environ.get('USE_S3', 'False').lower() in ('true', '1', 'yes')
 if USE_S3:
-    AWS_STORAGE_BUCKET_NAME = os.environ.get('AWS_STORAGE_BUCKET_NAME', 'cesfam-farmacia-static-egon-2026')
+    AWS_STORAGE_BUCKET_NAME = os.environ.get('AWS_STORAGE_BUCKET_NAME', '').strip()
+    if not AWS_STORAGE_BUCKET_NAME:
+        raise ImproperlyConfigured(
+            'USE_S3=True requiere definir AWS_STORAGE_BUCKET_NAME en las variables de entorno.'
+        )
     AWS_S3_REGION_NAME = os.environ.get('AWS_S3_REGION_NAME', 'us-east-1')
     AWS_S3_SIGNATURE_VERSION = 's3v4'
     AWS_DEFAULT_ACL = None

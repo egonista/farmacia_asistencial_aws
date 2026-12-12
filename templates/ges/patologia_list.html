@@ -1,0 +1,419 @@
+{% extends 'base.html' %}
+{% block title %}Patologías y Canastas GES/AUGE{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div class="page-title-group">
+        <h1 class="page-title"><i class="bi bi-shield-plus"></i>Patologías y Canastas GES / AUGE</h1>
+        <p class="page-subtitle">Catálogo de problemas de salud garantizados y canastas farmacológicas con control de cuotas anuales (APS)</p>
+    </div>
+    <div class="page-actions">
+        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+        <button type="button" class="btn btn-cesfam" data-bs-toggle="modal" data-bs-target="#modalCrearPatologia">
+            <i class="bi bi-plus-circle me-1"></i>Nueva Patología GES
+        </button>
+        {% endif %}
+        <a href="{% url 'ges:inscripcion_list' %}" class="btn btn-surface">
+            <i class="bi bi-people me-1"></i>Ver Pacientes Acreditados
+        </a>
+    </div>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+        <a class="nav-link text-muted fw-semibold" href="{% url 'core:paciente_list' %}">
+            <i class="bi bi-people me-1"></i>Pacientes
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link text-muted fw-semibold" href="{% url 'ges:inscripcion_list' %}">
+            <i class="bi bi-shield-check me-1"></i>Cuotas GES
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link active fw-bold text-dark" href="{% url 'ges:patologia_list' %}">
+            <i class="bi bi-basket2 text-danger me-1"></i>Patologías y Canastas GES
+        </a>
+    </li>
+    {% if user.rol == 'admin' or user.rol == 'quimico' %}
+    <li class="nav-item">
+        <a class="nav-link text-muted fw-semibold" href="{% url 'core:medico_list' %}">
+            <i class="bi bi-heart-pulse me-1"></i>Médicos Prescriptores
+        </a>
+    </li>
+    {% endif %}
+</ul>
+
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body py-2">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-9">
+                <div class="input-group">
+                    <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Buscar por código (ej. GES-01), nombre de patología o medicamento en canasta..." value="{{ query }}">
+                </div>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-cesfam flex-grow-1"><i class="bi bi-filter me-1"></i>Filtrar</button>
+                {% if query %}
+                <a href="{% url 'ges:patologia_list' %}" class="btn btn-surface" title="Limpiar búsqueda"><i class="bi bi-x-lg"></i></a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+{% for pat in patologias %}
+<div class="card shadow-sm border-0 mb-3 {% if not pat.activa %}opacity-75{% endif %}">
+    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <span class="badge bg-dark me-1">{{ pat.codigo }}</span>
+            <strong class="fs-6 text-dark">{{ pat.nombre }}</strong>
+            {% if pat.activa %}
+            <span class="badge bg-success ms-2">Activa</span>
+            {% else %}
+            <span class="badge bg-secondary ms-2">Inactiva</span>
+            {% endif %}
+            <span class="badge bg-light text-dark border ms-1">
+                <i class="bi bi-people me-1"></i>{{ pat.inscripciones_activas }} paciente{{ pat.inscripciones_activas|pluralize }} acreditado{{ pat.inscripciones_activas|pluralize }}
+            </span>
+            {% if pat.descripcion %}
+            <div class="text-muted small mt-1">{{ pat.descripcion }}</div>
+            {% endif %}
+        </div>
+        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+        <div class="d-flex flex-wrap gap-1">
+            <button type="button" class="btn btn-sm btn-soft-primary"
+                    onclick="abrirModalAgregarCanasta({{ pat.pk }}, '{{ pat.codigo|escapejs }}', '{{ pat.nombre|escapejs }}')">
+                <i class="bi bi-plus-lg me-1"></i>Agregar Medicamento
+            </button>
+            <button type="button" class="btn btn-sm btn-surface"
+                    onclick="abrirModalEditarPatologia({{ pat.pk }}, '{{ pat.codigo|escapejs }}', '{{ pat.nombre|escapejs }}', '{{ pat.descripcion|escapejs }}', {% if pat.activa %}true{% else %}false{% endif %})">
+                <i class="bi bi-pencil-square me-1"></i>Editar
+            </button>
+            {% if pat.total_inscripciones == 0 %}
+            <form method="post" class="d-inline" onsubmit="return confirm('¿Eliminar la patología {{ pat.codigo|escapejs }} y sus canastas sin uso?');">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="eliminar_patologia">
+                <input type="hidden" name="patologia_id" value="{{ pat.pk }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar patología sin pacientes inscritos">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </form>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-cesfam table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Medicamento de la Canasta</th>
+                        <th>Dosis / Cuota</th>
+                        <th>Cuotas Anuales</th>
+                        <th>Total Anual Garantizado</th>
+                        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                        <th class="text-end">Acciones</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for can in pat.canastas_enriquecidas %}
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-dark">{{ can.medicamento.nombre_generico }} {{ can.medicamento.concentracion }}</div>
+                            <div class="text-muted small">{{ can.medicamento.forma_farmaceutica }} &middot; <code>{{ can.medicamento.codigo }}</code></div>
+                        </td>
+                        <td>
+                            <strong>{{ can.cantidad_por_cuota }}</strong>
+                            <span class="text-muted small">{{ can.medicamento.get_unidad_medida_display }}</span>
+                        </td>
+                        <td>
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
+                                {{ can.cuotas_autorizadas }} cuota{{ can.cuotas_autorizadas|pluralize }}/año
+                            </span>
+                        </td>
+                        <td>
+                            <strong class="text-success">{{ can.total_anual }}</strong>
+                            <span class="text-muted small">{{ can.medicamento.get_unidad_medida_display }}/año</span>
+                        </td>
+                        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-sm btn-surface"
+                                    onclick="abrirModalEditarCanasta({{ can.pk }}, '{{ pat.codigo|escapejs }}', '{{ can.medicamento.nombre_generico|escapejs }} {{ can.medicamento.concentracion|escapejs }}', {{ can.cantidad_por_cuota }}, {{ can.cuotas_autorizadas }})"
+                                    title="Editar unidades o cuotas">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <form method="post" class="d-inline" onsubmit="return confirm('¿Retirar {{ can.medicamento.nombre_generico|escapejs }} de la canasta {{ pat.codigo|escapejs }}?');">
+                                {% csrf_token %}
+                                <input type="hidden" name="accion" value="eliminar_canasta">
+                                <input type="hidden" name="canasta_id" value="{{ can.pk }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Retirar de canasta">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="{% if user.rol == 'admin' or user.rol == 'quimico' %}5{% else %}4{% endif %}" class="text-center text-muted py-3 small">
+                            Esta patología aún no tiene medicamentos en su canasta farmacológica.
+                            {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                            Utilice <strong>"Agregar Medicamento"</strong> para configurar sus cuotas.
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% empty %}
+<div class="card shadow-sm border-0">
+    <div class="card-body text-center py-5 text-muted">
+        <i class="bi bi-shield-exclamation fs-2 d-block mb-2"></i>
+        No se encontraron patologías GES registradas.
+    </div>
+</div>
+{% endfor %}
+
+{% if user.rol == 'admin' or user.rol == 'quimico' %}
+<!-- Modal Crear Patología GES -->
+<div class="modal fade" id="modalCrearPatologia" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-shield-plus me-2"></i>Registrar Nueva Patología GES / AUGE</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="crear_patologia">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Código GES <span class="text-danger">*</span></label>
+                            <input type="text" name="codigo" class="form-control text-uppercase" maxlength="10" required placeholder="Ej: GES-61">
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label fw-semibold">Nombre del Problema de Salud GES <span class="text-danger">*</span></label>
+                            <input type="text" name="nombre" class="form-control" maxlength="200" required placeholder="Ej: Asma Bronquial Moderada y Grave en personas de 15 años y más">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Descripción / Criterio Clínico APS</label>
+                            <textarea name="descripcion" class="form-control" rows="2" placeholder="Ej: Garantía Explícita de Salud N° 61, tratamiento inhalatorio continuo en APS"></textarea>
+                        </div>
+
+                        <div class="col-12 border-top pt-3 mt-2">
+                            <h6 class="fw-bold text-primary mb-2">
+                                <i class="bi bi-basket2 me-1"></i>Canasta Farmacológica Inicial <span class="text-muted fw-normal small">(opcional — puede agregar medicamentos después)</span>
+                            </h6>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Medicamento del Arsenal</label>
+                            <select name="medicamento_inicial_id" id="crear_med_inicial" class="form-select">
+                                <option value="">— Agregar medicamentos después —</option>
+                                {% for m in medicamentos_activos %}
+                                <option value="{{ m.pk }}">{{ m.nombre_generico }} {{ m.concentracion }} ({{ m.get_unidad_medida_display }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Unidades / Cuota</label>
+                            <input type="number" name="cantidad_por_cuota_inicial" id="crear_cant_inicial" class="form-control" min="1" max="5000" value="30">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Cuotas / Año</label>
+                            <input type="number" name="cuotas_autorizadas_inicial" id="crear_cuotas_inicial" class="form-control" min="1" max="60" value="12">
+                        </div>
+                        <div class="col-12">
+                            <div class="small text-muted" id="previewTotalCrear">
+                                Total anual estimado: <strong>360 unidades/año</strong> (12 retiros de 30 unid.).
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam"><i class="bi bi-check-circle me-1"></i>Crear Patología GES</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Editar Patología GES -->
+<div class="modal fade" id="modalEditarPatologia" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-pencil-square me-2"></i>Editar Patología GES</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="editar_patologia">
+                <input type="hidden" name="patologia_id" id="edit_pat_id">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Código GES <span class="text-danger">*</span></label>
+                        <input type="text" name="codigo" id="edit_pat_codigo" class="form-control text-uppercase" maxlength="10" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Nombre <span class="text-danger">*</span></label>
+                        <input type="text" name="nombre" id="edit_pat_nombre" class="form-control" maxlength="200" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Descripción</label>
+                        <textarea name="descripcion" id="edit_pat_desc" class="form-control" rows="2"></textarea>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="activa" id="edit_pat_activa">
+                        <label class="form-check-label fw-semibold" for="edit_pat_activa">Patología GES Activa (disponible para nuevas acreditaciones)</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam"><i class="bi bi-save me-1"></i>Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Agregar Medicamento a Canasta GES -->
+<div class="modal fade" id="modalAgregarCanasta" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-basket2-fill me-2"></i>Agregar Medicamento a Canasta GES</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="agregar_canasta">
+                <input type="hidden" name="patologia_id" id="add_can_pat_id">
+                <div class="modal-body">
+                    <div class="alert alert-light border py-2 mb-3 small">
+                        <strong>Patología:</strong> <span id="add_can_pat_label"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Medicamento del Arsenal <span class="text-danger">*</span></label>
+                        <select name="medicamento_id" class="form-select" required>
+                            <option value="">Seleccione un medicamento...</option>
+                            {% for m in medicamentos_activos %}
+                            <option value="{{ m.pk }}">{{ m.nombre_generico }} {{ m.concentracion }} ({{ m.forma_farmaceutica }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Unidades por Cuota <span class="text-danger">*</span></label>
+                            <input type="number" name="cantidad_por_cuota" id="add_can_cant" class="form-control" min="1" max="5000" value="30" required>
+                            <div class="form-text small">Ej. 30 o 60 comp. por retiro mensual.</div>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Cuotas Anuales <span class="text-danger">*</span></label>
+                            <input type="number" name="cuotas_autorizadas" id="add_can_cuotas" class="form-control" min="1" max="60" value="12" required>
+                            <div class="form-text small">Por defecto 12 cuotas (1 por mes).</div>
+                        </div>
+                    </div>
+                    <div class="mt-3 small text-muted" id="previewTotalAgregar">
+                        Total anual garantizado: <strong>360 unidades/año</strong>.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary fw-bold"><i class="bi bi-plus-circle me-1"></i>Agregar a Canasta</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Editar Canasta GES -->
+<div class="modal fade" id="modalEditarCanasta" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Editar Cuotas de Canasta GES</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="editar_canasta">
+                <input type="hidden" name="canasta_id" id="edit_can_id">
+                <div class="modal-body">
+                    <div class="alert alert-light border py-2 mb-3 small">
+                        <strong id="edit_can_label"></strong>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Unidades por Cuota <span class="text-danger">*</span></label>
+                            <input type="number" name="cantidad_por_cuota" id="edit_can_cant" class="form-control" min="1" max="5000" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Cuotas Anuales <span class="text-danger">*</span></label>
+                            <input type="number" name="cuotas_autorizadas" id="edit_can_cuotas" class="form-control" min="1" max="60" required>
+                        </div>
+                    </div>
+                    <div class="mt-3 small text-muted" id="previewTotalEditar"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam"><i class="bi bi-save me-1"></i>Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function actualizarPreview(cantId, cuotasId, previewId) {
+    const c = parseInt(document.getElementById(cantId)?.value || '0', 10) || 0;
+    const q = parseInt(document.getElementById(cuotasId)?.value || '0', 10) || 0;
+    const el = document.getElementById(previewId);
+    if (el) {
+        el.textContent = `Total anual garantizado: ${c * q} unidades/año (${q} entregas de ${c} unid.).`;
+    }
+}
+
+function abrirModalEditarPatologia(id, codigo, nombre, descripcion, activa) {
+    document.getElementById('edit_pat_id').value = id;
+    document.getElementById('edit_pat_codigo').value = codigo;
+    document.getElementById('edit_pat_nombre').value = nombre;
+    document.getElementById('edit_pat_desc').value = descripcion || '';
+    document.getElementById('edit_pat_activa').checked = Boolean(activa);
+    new bootstrap.Modal(document.getElementById('modalEditarPatologia')).show();
+}
+
+function abrirModalAgregarCanasta(patId, codigo, nombre) {
+    document.getElementById('add_can_pat_id').value = patId;
+    document.getElementById('add_can_pat_label').textContent = `[${codigo}] ${nombre}`;
+    actualizarPreview('add_can_cant', 'add_can_cuotas', 'previewTotalAgregar');
+    new bootstrap.Modal(document.getElementById('modalAgregarCanasta')).show();
+}
+
+function abrirModalEditarCanasta(canId, codigo, medNombre, cant, cuotas) {
+    document.getElementById('edit_can_id').value = canId;
+    document.getElementById('edit_can_label').textContent = `[${codigo}] ${medNombre}`;
+    document.getElementById('edit_can_cant').value = cant;
+    document.getElementById('edit_can_cuotas').value = cuotas;
+    actualizarPreview('edit_can_cant', 'edit_can_cuotas', 'previewTotalEditar');
+    new bootstrap.Modal(document.getElementById('modalEditarCanasta')).show();
+}
+
+['crear_cant_inicial', 'crear_cuotas_inicial'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', () => actualizarPreview('crear_cant_inicial', 'crear_cuotas_inicial', 'previewTotalCrear'));
+});
+['add_can_cant', 'add_can_cuotas'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', () => actualizarPreview('add_can_cant', 'add_can_cuotas', 'previewTotalAgregar'));
+});
+['edit_can_cant', 'edit_can_cuotas'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', () => actualizarPreview('edit_can_cant', 'edit_can_cuotas', 'previewTotalEditar'));
+});
+</script>
+{% endif %}
+{% endblock %}
