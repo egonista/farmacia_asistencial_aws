@@ -179,10 +179,12 @@
                             <div class="card bg-light border-danger">
                                 <div class="card-body py-2">
                                     <div class="mb-3">
-                                        <label class="form-label text-danger fw-bold mb-1"><i class="bi bi-key-fill me-1"></i>PIN de Autorización del Químico Farmacéutico</label>
+                                        <label class="form-label text-danger fw-bold mb-1"><i class="bi bi-key-fill me-1"></i>PIN de seguridad</label>
                                         <div class="input-group">
-                                            <input type="password" name="pin_2fa" id="pin_2fa" class="form-control" placeholder="Ingrese su PIN personal de autorización" required maxlength="12">
-                                            <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
+                                            <input type="password" name="pin_2fa" id="pin_2fa" class="form-control" placeholder="Ingrese su PIN personal" autocomplete="off" required maxlength="12">
+                                            <button type="button" class="btn btn-outline-secondary" data-toggle-secret aria-label="Mostrar PIN" aria-pressed="false" title="Mostrar u ocultar PIN">
+                                                <i class="bi bi-eye" aria-hidden="true"></i>
+                                            </button>
                                         </div>
                                     </div>
                                     {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Químico Farmacéutico" firmante=user.get_full_name|default:user.username requerido=True altura="115" %}

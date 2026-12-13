@@ -394,8 +394,13 @@
                         Confirma la revisión y firma técnica de esta receta controlada para habilitar su entrega en ventanilla.
                     </p>
                     <div class="mb-3">
-                        <label class="form-label fw-bold small">PIN del Químico Farmacéutico</label>
-                        <input type="password" name="pin_qf" class="form-control" placeholder="Ingrese su PIN personal de Q.F." required autofocus>
+                        <label class="form-label fw-bold small">PIN de seguridad</label>
+                        <div class="input-group">
+                            <input type="password" name="pin_qf" class="form-control" placeholder="Ingrese su PIN personal" autocomplete="off" required autofocus>
+                            <button type="button" class="btn btn-outline-secondary" data-toggle-secret aria-label="Mostrar PIN" aria-pressed="false" title="Mostrar u ocultar PIN">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
                     {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Químico Farmacéutico" firmante=user.get_full_name|default:user.username requerido=True altura="115" %}
                 </div>

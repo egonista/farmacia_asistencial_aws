@@ -1228,6 +1228,21 @@
                 }
             });
         });
+
+        document.addEventListener('click', function(ev) {
+            const btn = ev.target.closest('[data-toggle-secret]');
+            if (!btn) return;
+            const group = btn.closest('.input-group');
+            const input = group ? group.querySelector('input[type="password"], input[type="text"]') : null;
+            if (!input) return;
+            const mostrar = input.type === 'password';
+            input.type = mostrar ? 'text' : 'password';
+            btn.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+            btn.setAttribute('aria-label', mostrar ? 'Ocultar PIN' : 'Mostrar PIN');
+            const ico = btn.querySelector('i');
+            if (ico) ico.className = mostrar ? 'bi bi-eye-slash' : 'bi bi-eye';
+            input.focus();
+        });
     })();
     </script>
     {% endif %}
