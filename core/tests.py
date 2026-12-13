@@ -3413,8 +3413,11 @@ class PruebasIntegralesCESFAM(TestCase):
         self.assertTrue(esc_demo.simular_consumo_carro)
         self.assertEqual(esc_demo.medicamento_quiebre.codigo, 'MED-RESP-001')
 
-        # 4 pacientes propios y aislados de Escenario Base
-        demo_ruts = {'17.482.910-1', '6.482.915-7', '15.928.374-7', '9.234.817-2'}
+        # 8 pacientes propios y aislados de Escenario Base
+        demo_ruts = {
+            '17.482.910-1', '6.482.915-7', '15.928.374-7', '9.234.817-2',
+            '10.456.789-4', '7.321.654-0', '16.234.890-6', '12.845.612-0',
+        }
         self.assertEqual(set(esc_demo.pacientes.values_list('rut', flat=True)), demo_ruts)
         self.assertFalse(esc_base.pacientes.filter(rut__in=demo_ruts).exists())
 
@@ -3422,6 +3425,10 @@ class PruebasIntegralesCESFAM(TestCase):
         p2 = Paciente.objects.get(rut='6.482.915-7')
         p3 = Paciente.objects.get(rut='15.928.374-7')
         p4 = Paciente.objects.get(rut='9.234.817-2')
+        p5 = Paciente.objects.get(rut='10.456.789-4')
+        p6 = Paciente.objects.get(rut='7.321.654-0')
+        p7 = Paciente.objects.get(rut='16.234.890-6')
+        p8 = Paciente.objects.get(rut='12.845.612-0')
         self.assertEqual(p1.prevision, Paciente.Prevision.FONASA_B)
         self.assertFalse(p1.cronico)
         self.assertEqual(p2.prevision, Paciente.Prevision.FONASA_A)
@@ -3432,9 +3439,17 @@ class PruebasIntegralesCESFAM(TestCase):
         self.assertEqual(p3.prevision, Paciente.Prevision.FONASA_D)
         self.assertEqual(p4.prevision, Paciente.Prevision.PRAIS)
         self.assertTrue(InscripcionGES.objects.filter(paciente=p4, patologia__codigo='GES-38', activa=True).exists())
+        self.assertTrue(InscripcionGES.objects.filter(paciente=p5, patologia__codigo='GES-02', activa=True).exists())
+        insc_p6 = InscripcionGES.objects.get(paciente=p6, patologia__codigo='GES-02', activa=True)
+        self.assertEqual(insc_p6.cuotas.count(), 12)
+        self.assertTrue(p7.tiene_tercero_autorizado)
+        self.assertEqual(p8.prevision, Paciente.Prevision.FONASA_D)
 
-        # 4 recetas cubriendo todos los casos y aisladas de Escenario Base
-        demo_recs = {'REC-DEMO-001', 'REC-DEMO-002', 'REC-DEMO-003', 'REC-DEMO-004'}
+        # 8 recetas cubriendo todos los casos y aisladas de Escenario Base
+        demo_recs = {
+            'REC-DEMO-001', 'REC-DEMO-002', 'REC-DEMO-003', 'REC-DEMO-004',
+            'REC-DEMO-005', 'REC-DEMO-006', 'REC-DEMO-007', 'REC-DEMO-008',
+        }
         self.assertEqual(set(esc_demo.recetas.values_list('numero_receta', flat=True)), demo_recs)
         self.assertFalse(esc_base.recetas.filter(numero_receta__in=demo_recs).exists())
 
@@ -3442,6 +3457,10 @@ class PruebasIntegralesCESFAM(TestCase):
         r_b = Receta.objects.get(numero_receta='REC-DEMO-002')
         r_c = Receta.objects.get(numero_receta='REC-DEMO-003')
         r_d = Receta.objects.get(numero_receta='REC-DEMO-004')
+        r_e = Receta.objects.get(numero_receta='REC-DEMO-005')
+        r_f = Receta.objects.get(numero_receta='REC-DEMO-006')
+        r_g = Receta.objects.get(numero_receta='REC-DEMO-007')
+        r_h = Receta.objects.get(numero_receta='REC-DEMO-008')
         self.assertEqual(r_a.tipo, Receta.TipoReceta.SIMPLE)
         self.assertFalse(r_a.esta_vencida)
         self.assertEqual(r_b.tipo, Receta.TipoReceta.CRONICA)
@@ -3450,6 +3469,13 @@ class PruebasIntegralesCESFAM(TestCase):
         self.assertTrue(r_c.es_controlada)
         self.assertFalse(r_c.autorizada_qf)
         self.assertTrue(r_d.esta_vencida)
+        self.assertEqual(r_e.detalles.count(), 2)
+        self.assertEqual(r_f.tipo, Receta.TipoReceta.CRONICA)
+        self.assertEqual(r_g.detalles.count(), 2)
+        self.assertEqual(r_h.tipo, Receta.TipoReceta.CHEQUE)
+        self.assertTrue(r_h.es_controlada)
+        self.assertFalse(r_h.autorizada_qf)
+        self.assertTrue(Lote.objects.filter(numero_lote='MOR-2026-V1', ubicacion__tipo='vitrina', cantidad_actual__gt=0).exists())
 
         # Activar escenario como Administrador -> dispara las 3 incidencias sin errores
         admin_seed = Usuario.objects.get(username='admin')
@@ -3497,12 +3523,19 @@ class PruebasIntegralesCESFAM(TestCase):
         html_vent = self.client.get(reverse('dispensacion:dispensar')).content.decode('utf-8')
         self.assertIn('REC-DEMO-001', html_vent)
         self.assertIn('REC-DEMO-002', html_vent)
+        self.assertIn('REC-DEMO-005', html_vent)
+        self.assertIn('REC-DEMO-006', html_vent)
+        self.assertIn('REC-DEMO-007', html_vent)
         html_pend_qf = self.client.get(reverse('dispensacion:dispensar') + '?filtro=pendientes_qf').content.decode('utf-8')
         self.assertIn('REC-DEMO-003', html_pend_qf)
+        self.assertIn('REC-DEMO-008', html_pend_qf)
         self.assertIn('Esperando Q.F.', html_pend_qf)
         html_venc = self.client.get(reverse('dispensacion:dispensar') + '?filtro=vencidas').content.decode('utf-8')
         self.assertIn('REC-DEMO-004', html_venc)
         self.assertIn('Vencida hace 10 días', html_venc)
+        html_ges = self.client.get(reverse('ges:inscripcion_list')).content.decode('utf-8')
+        self.assertIn('7.321.654-0', html_ges)
+        self.assertIn('12/12', html_ges)
 
         # 5) Consigna accesible desde la píldora clickeable del navbar (#modalEscenarioActivo), sin franja azul en Dashboard
         self.assertIn('data-bs-target="#modalEscenarioActivo"', html_dash)

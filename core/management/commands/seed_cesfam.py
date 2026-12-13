@@ -642,7 +642,7 @@ class Command(BaseCommand):
         )
         registrar_kardex_inicial(lote_clona)
 
-        # Morfina (Controlado): 1 lote
+        # Morfina (Controlado): lote en Bodega + dotación controlada en Vitrina para Receta Cheque
         lote_morfina, _ = Lote.objects.get_or_create(
             medicamento=med_morfina,
             numero_lote='MOR-2026-01',
@@ -658,6 +658,21 @@ class Command(BaseCommand):
             }
         )
         registrar_kardex_inicial(lote_morfina)
+        lote_morfina_vit, _ = Lote.objects.get_or_create(
+            medicamento=med_morfina,
+            numero_lote='MOR-2026-V1',
+            ubicacion=vitrina,
+            defaults={
+                'numero_lote': 'MOR-2026-V1',
+                'fecha_fabricacion': hoy - timedelta(days=90),
+                'fecha_vencimiento': hoy + timedelta(days=210),
+                'cantidad_inicial': 20,
+                'cantidad_actual': 15,
+                'ubicacion': vitrina,
+                'proveedor': 'Laboratorio Sanderson ISP',
+            }
+        )
+        registrar_kardex_inicial(lote_morfina_vit)
 
         # Urgencias: Adrenalina, Amiodarona, Atropina
         lote_adrena, _ = Lote.objects.get_or_create(
@@ -1517,12 +1532,20 @@ class Command(BaseCommand):
             '6.482.915-7',
             '15.928.374-7',
             '9.234.817-2',
+            '10.456.789-4',
+            '7.321.654-0',
+            '16.234.890-6',
+            '12.845.612-0',
         ]
         demo_recetas_nums = [
             'REC-DEMO-001',
             'REC-DEMO-002',
             'REC-DEMO-003',
             'REC-DEMO-004',
+            'REC-DEMO-005',
+            'REC-DEMO-006',
+            'REC-DEMO-007',
+            'REC-DEMO-008',
         ]
 
         esc_base, _ = EscenarioSimulacion.objects.get_or_create(
@@ -1685,7 +1708,133 @@ class Command(BaseCommand):
             defaults={'cantidad_entregada': 2},
         )
 
-        # 4 Recetas que cubren todos los casos (Simple, Crónica GES + Tercero, Controlada pendiente Q.F., Vencida -10d)
+        # 4 Pacientes adicionales de Demo Integral (Multimedicamento GES-02, Cuota 12/12 agotada, Agudo + Tercero, Estupefaciente D.S. 404)
+        pac_demo_5, _ = Paciente.objects.get_or_create(
+            rut='10.456.789-4',
+            defaults={
+                'nombres': 'Carmen Gloria',
+                'apellido_paterno': 'Sepúlveda',
+                'apellido_materno': 'Lagos',
+                'fecha_nacimiento': date(1966, 7, 22),
+                'sexo': 'F',
+                'direccion': 'Av. Alemania 1140, Temuco',
+                'telefono': '+56971234505',
+                'email': 'carmen.sepulveda@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_B,
+                'cronico': True,
+            },
+        )
+        insc_demo_dm2_carmen, _ = InscripcionGES.objects.get_or_create(
+            paciente=pac_demo_5,
+            patologia=ges_dm2,
+            defaults={
+                'fecha_inscripcion': hoy - timedelta(days=120),
+                'fecha_inicio_periodo': hoy - timedelta(days=120),
+                'fecha_fin_periodo': hoy + timedelta(days=245),
+                'activa': True,
+            },
+        )
+        for cuota_n in range(1, 5):
+            CuotaGES.objects.get_or_create(
+                inscripcion=insc_demo_dm2_carmen,
+                canasta=canasta_metformina,
+                numero_cuota=cuota_n,
+                defaults={'cantidad_entregada': 60},
+            )
+
+        pac_demo_6, _ = Paciente.objects.get_or_create(
+            rut='7.321.654-0',
+            defaults={
+                'nombres': 'Patricio Eduardo',
+                'apellido_paterno': 'Navarro',
+                'apellido_materno': 'Paredes',
+                'fecha_nacimiento': date(1954, 1, 19),
+                'sexo': 'M',
+                'direccion': 'Calle Manuel Montt 670, Temuco',
+                'telefono': '+56971234506',
+                'email': 'patricio.navarro@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_A,
+                'cronico': True,
+            },
+        )
+        insc_demo_dm2_agotada, _ = InscripcionGES.objects.get_or_create(
+            paciente=pac_demo_6,
+            patologia=ges_dm2,
+            defaults={
+                'fecha_inscripcion': hoy - timedelta(days=330),
+                'fecha_inicio_periodo': hoy - timedelta(days=330),
+                'fecha_fin_periodo': hoy + timedelta(days=35),
+                'activa': True,
+            },
+        )
+        if insc_demo_dm2_agotada.fecha_fin_periodo < hoy + timedelta(days=7):
+            insc_demo_dm2_agotada.fecha_inicio_periodo = hoy - timedelta(days=330)
+            insc_demo_dm2_agotada.fecha_fin_periodo = hoy + timedelta(days=35)
+            insc_demo_dm2_agotada.activa = True
+            insc_demo_dm2_agotada.save(update_fields=['fecha_inicio_periodo', 'fecha_fin_periodo', 'activa'])
+        for cuota_n in range(1, 13):
+            CuotaGES.objects.get_or_create(
+                inscripcion=insc_demo_dm2_agotada,
+                canasta=canasta_metformina,
+                numero_cuota=cuota_n,
+                defaults={'cantidad_entregada': 60},
+            )
+
+        pac_demo_7, _ = Paciente.objects.get_or_create(
+            rut='16.234.890-6',
+            defaults={
+                'nombres': 'Sofía Alejandra',
+                'apellido_paterno': 'Herrera',
+                'apellido_materno': 'Bustos',
+                'fecha_nacimiento': date(1988, 10, 9),
+                'sexo': 'F',
+                'direccion': 'Av. Pablo Neruda 02180, Temuco',
+                'telefono': '+56971234507',
+                'email': 'sofia.herrera@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_C,
+                'cronico': False,
+                'tercero_autorizado_nombre': 'Mauricio Andrés Soto Riquelme',
+                'tercero_autorizado_rut': '16.987.432-8',
+                'tercero_autorizado_parentesco': 'Cónyuge autorizado',
+            },
+        )
+        if not pac_demo_7.tercero_autorizado_rut:
+            pac_demo_7.tercero_autorizado_nombre = 'Mauricio Andrés Soto Riquelme'
+            pac_demo_7.tercero_autorizado_rut = '16.987.432-8'
+            pac_demo_7.tercero_autorizado_parentesco = 'Cónyuge autorizado'
+            pac_demo_7.save(update_fields=[
+                'tercero_autorizado_nombre',
+                'tercero_autorizado_rut',
+                'tercero_autorizado_parentesco',
+            ])
+        TerceroAutorizado.objects.get_or_create(
+            rut='16.987.432-8',
+            defaults={
+                'nombres': 'Mauricio Andrés',
+                'apellido_paterno': 'Soto',
+                'apellido_materno': 'Riquelme',
+                'parentesco': 'Cónyuge autorizado',
+                'telefono': '+56982223344',
+            },
+        )
+
+        pac_demo_8, _ = Paciente.objects.get_or_create(
+            rut='12.845.612-0',
+            defaults={
+                'nombres': 'Luis Fernando',
+                'apellido_paterno': 'Cáceres',
+                'apellido_materno': 'Bravo',
+                'fecha_nacimiento': date(1960, 4, 2),
+                'sexo': 'M',
+                'direccion': 'Calle Caupolicán 1490, Temuco',
+                'telefono': '+56971234508',
+                'email': 'luis.caceres@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_D,
+                'cronico': True,
+            },
+        )
+
+        # 8 Recetas que cubren todos los casos (Simple, Crónica GES + Tercero, Multimedicamento GES, Cuota 12/12 agotada, Agudo multimedicamento, Psicotrópico D.S. 405, Estupefaciente D.S. 404 y Vencida -10d)
         rec_demo_a, _ = Receta.objects.get_or_create(
             numero_receta='REC-DEMO-001',
             defaults={
@@ -1783,23 +1932,143 @@ class Command(BaseCommand):
             },
         )
 
+        rec_demo_e, _ = Receta.objects.get_or_create(
+            numero_receta='REC-DEMO-005',
+            defaults={
+                'paciente': pac_demo_5,
+                'medico': medicos_creados[0],
+                'tipo': Receta.TipoReceta.CRONICA,
+                'estado': Receta.EstadoReceta.PENDIENTE,
+                'diagnostico': 'Diabetes Mellitus Tipo 2 (GES-02) e Hipertensión Arterial en control crónico',
+                'fecha_emision': hoy,
+                'fecha_vencimiento': hoy + timedelta(days=30),
+                'observaciones': 'Receta crónica multimedicamento (2 fármacos) lista para dispensar con descuento de cuota GES-02.',
+            },
+        )
+        DetalleReceta.objects.get_or_create(
+            receta=rec_demo_e,
+            medicamento=med_metformina,
+            defaults={
+                'cantidad_prescrita': 60,
+                'cantidad_dispensada': 0,
+                'posologia': '1 comprimido cada 12 horas con las comidas',
+                'dias_tratamiento': 30,
+            },
+        )
+        DetalleReceta.objects.get_or_create(
+            receta=rec_demo_e,
+            medicamento=med_losartan,
+            defaults={
+                'cantidad_prescrita': 30,
+                'cantidad_dispensada': 0,
+                'posologia': '1 comprimido al día en la mañana',
+                'dias_tratamiento': 30,
+            },
+        )
+
+        rec_demo_f, _ = Receta.objects.get_or_create(
+            numero_receta='REC-DEMO-006',
+            defaults={
+                'paciente': pac_demo_6,
+                'medico': medicos_creados[2],
+                'tipo': Receta.TipoReceta.CRONICA,
+                'estado': Receta.EstadoReceta.PENDIENTE,
+                'diagnostico': 'Diabetes Mellitus Tipo 2 (GES-02) — Control de cuota anual 12/12 agotada',
+                'fecha_emision': hoy,
+                'fecha_vencimiento': hoy + timedelta(days=30),
+                'observaciones': 'Paciente con las 12/12 cuotas anuales de Metformina GES-02 completas; útil para demostrar control y renovación de periodo.',
+            },
+        )
+        DetalleReceta.objects.get_or_create(
+            receta=rec_demo_f,
+            medicamento=med_metformina,
+            defaults={
+                'cantidad_prescrita': 60,
+                'cantidad_dispensada': 0,
+                'posologia': '1 comprimido cada 12 horas con desayuno y cena',
+                'dias_tratamiento': 30,
+            },
+        )
+
+        rec_demo_g, _ = Receta.objects.get_or_create(
+            numero_receta='REC-DEMO-007',
+            defaults={
+                'paciente': pac_demo_7,
+                'medico': medicos_creados[1],
+                'tipo': Receta.TipoReceta.SIMPLE,
+                'estado': Receta.EstadoReceta.PENDIENTE,
+                'diagnostico': 'Cuadro viral respiratorio alto y lavados nasales en atención APS',
+                'fecha_emision': hoy,
+                'fecha_vencimiento': hoy + timedelta(days=15),
+                'observaciones': 'Receta simple de 2 ítems lista para entrega rápida en ventanilla (con tercero autorizado registrado).',
+            },
+        )
+        DetalleReceta.objects.get_or_create(
+            receta=rec_demo_g,
+            medicamento=med_paracetamol,
+            defaults={
+                'cantidad_prescrita': 16,
+                'cantidad_dispensada': 0,
+                'posologia': '1 comprimido cada 8 horas por 5 días en caso de fiebre o malestar',
+                'dias_tratamiento': 5,
+            },
+        )
+        DetalleReceta.objects.get_or_create(
+            receta=rec_demo_g,
+            medicamento=ins_suero,
+            defaults={
+                'cantidad_prescrita': 2,
+                'cantidad_dispensada': 0,
+                'posologia': 'Uso tópico / lavados nasales según indicación clínica',
+                'dias_tratamiento': 7,
+            },
+        )
+
+        rec_demo_h, _ = Receta.objects.get_or_create(
+            numero_receta='REC-DEMO-008',
+            defaults={
+                'paciente': pac_demo_8,
+                'medico': medicos_creados[2],
+                'tipo': Receta.TipoReceta.CHEQUE,
+                'estado': Receta.EstadoReceta.PENDIENTE,
+                'diagnostico': 'Dolor crónico oncológico en programa de cuidados paliativos APS (Estupefaciente D.S. 404)',
+                'fecha_emision': hoy,
+                'fecha_vencimiento': hoy + timedelta(days=30),
+                'autorizada_qf': False,
+                'observaciones': 'Receta Cheque de estupefaciente pendiente de autorización Q.F. (PIN + firma manuscrita y asiento foliado ISP).',
+            },
+        )
+        DetalleReceta.objects.get_or_create(
+            receta=rec_demo_h,
+            medicamento=med_morfina,
+            defaults={
+                'cantidad_prescrita': 6,
+                'cantidad_dispensada': 0,
+                'posologia': '1 ampolla subcutánea según pauta de cuidados paliativos',
+                'dias_tratamiento': 10,
+            },
+        )
+
         consigna_demo_integral = (
             "Evaluación Integral CESFAM — Complete las 5 tareas en orden:\n"
-            "1. Dispensación estándar y crónica GES: Entregue la receta simple de Paracetamol (Valentina Muñoz) bajo FEFO e imprima el documento formal; luego dispense Losartán GES-01 (Héctor Riquelme) registrando el retiro por su Tercero Autorizado (Javiera Riquelme, 18.654.321-1).\n"
-            "2. Controlados ISP (D.S. 405): Verifique el bloqueo de Clonazepam (Diego Fuentes) como Técnico y luego autorice/dispense como Químico Farmacéutico comprobando el asiento automático en el Libro Foliado.\n"
+            "1. Dispensación estándar, multimedicamento y crónica GES: Entregue Paracetamol (Valentina Muñoz) o la receta multimedicamento de Carmen Sepúlveda (GES-02) bajo FEFO; dispense Losartán GES-01 (Héctor Riquelme) con Tercero Autorizado (Javiera Riquelme, 18.654.321-1) y revise el control de cuota 12/12 agotada de Patricio Navarro.\n"
+            "2. Controlados ISP (D.S. 404 y 405): Verifique el bloqueo de Clonazepam (Diego Fuentes) y Morfina (Luis Cáceres) como Técnico; luego autorice y dispense como Químico Farmacéutico (PIN + firma) comprobando el asiento automático en el Libro Foliado.\n"
             "3. Control de vigencia (Caso Trampa): Verifique el rechazo automático de la receta vencida de Salbutamol (Rosa Contreras, PRAIS · GES-38).\n"
             "4. Abastecimiento CENABAST y FEFO/Cuarentena: Atienda el quiebre de stock de Salbutamol (Técnico propone → Q.F. aprueba → Técnico recepciona en Bodega) y ejecute la baja a cuarentena del lote vencido en Vitrina con Q.F.\n"
             "5. Carros Clínicos: Reponga por FEFO las 2 ampollas de Adrenalina consumidas en el Carro de Paro (Precinto Roto) y registre el nuevo número de precinto."
         )
 
+        desc_demo_integral = (
+            'Escenario integral punta a punta con 8 pacientes dedicados (Simple, Crónico GES-01 con Tercero, '
+            'Multimedicamento GES-02, Cuota GES 12/12 agotada, Agudo multimedicamento, Psicotrópico D.S. 405, '
+            'Estupefaciente D.S. 404 y PRAIS GES-38 con receta vencida), 8 recetas y 3 incidencias automáticas '
+            '(quiebre Salbutamol, lote crítico FEFO + vencido en vitrina y consumo en Carro de Paro).'
+        )
+
         esc_demo, creado_demo = EscenarioSimulacion.objects.get_or_create(
             nombre='Demo Integral — Evaluación Total CESFAM',
             defaults={
-                'descripcion': (
-                    'Escenario integral punta a punta con 4 pacientes dedicados (Simple FONASA B, Crónico GES-01 con '
-                    'Tercero Autorizado, Controlado ISP y PRAIS GES-38 con receta vencida), 4 recetas y 3 incidencias '
-                    'automáticas (quiebre Salbutamol, lote crítico FEFO + vencido en vitrina y consumo en Carro de Paro).'
-                ),
+                'descripcion': desc_demo_integral,
                 'modalidad': EscenarioSimulacion.Modalidad.INCIDENCIAS,
                 'consignas_personalizadas': consigna_demo_integral,
                 'mostrar_consigna_a_estudiantes': True,
@@ -1812,6 +2081,7 @@ class Command(BaseCommand):
             },
         )
         if not creado_demo:
+            esc_demo.descripcion = desc_demo_integral
             esc_demo.modalidad = EscenarioSimulacion.Modalidad.INCIDENCIAS
             esc_demo.consignas_personalizadas = consigna_demo_integral
             esc_demo.mostrar_consigna_a_estudiantes = True
@@ -1820,6 +2090,7 @@ class Command(BaseCommand):
             esc_demo.simular_alerta_fefo = True
             esc_demo.simular_consumo_carro = True
             esc_demo.save(update_fields=[
+                'descripcion',
                 'modalidad',
                 'consignas_personalizadas',
                 'mostrar_consigna_a_estudiantes',
@@ -1828,7 +2099,13 @@ class Command(BaseCommand):
                 'simular_alerta_fefo',
                 'simular_consumo_carro',
             ])
-        esc_demo.pacientes.set([pac_demo_1, pac_demo_2, pac_demo_3, pac_demo_4])
-        esc_demo.recetas.set([rec_demo_a, rec_demo_b, rec_demo_c, rec_demo_d])
+        esc_demo.pacientes.set([
+            pac_demo_1, pac_demo_2, pac_demo_3, pac_demo_4,
+            pac_demo_5, pac_demo_6, pac_demo_7, pac_demo_8,
+        ])
+        esc_demo.recetas.set([
+            rec_demo_a, rec_demo_b, rec_demo_c, rec_demo_d,
+            rec_demo_e, rec_demo_f, rec_demo_g, rec_demo_h,
+        ])
 
         self.stdout.write(self.style.SUCCESS("\n[EXITO] Base de datos relacional (PostgreSQL) y documental (MongoDB) pobladas correctamente."))
