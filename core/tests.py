@@ -4174,15 +4174,38 @@ class PruebasSeguridadEva4API(TestCase):
             'data:image/png;base64,'
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
         )
+        from django.contrib.auth.hashers import make_password
+        self.qf.pin_seguridad = make_password('654321')
+        self.qf.save(update_fields=['pin_seguridad'])
         self.client.login(username='qf_eva4', password='Password123!')
+        html_ctrl_get = self.client.get(reverse('dispensacion:dispensar_receta', args=[rec_ctrl.pk])).content.decode('utf-8')
+        self.assertIn('name="pin_qf"', html_ctrl_get)
+        # PIN 2FA incorrecto -> rechaza entrega directa y registra intento fallido en auditoría
+        resp_ctrl_bad = self.client.post(reverse('dispensacion:dispensar_receta', args=[rec_ctrl.pk]), {
+            f'lote_{det_ctrl.pk}': lote_ctrl.pk,
+            f'cantidad_{det_ctrl.pk}': '10',
+            'pin_qf': '000000',
+            'firma_digital': firma_png_min,
+        })
+        self.assertEqual(resp_ctrl_bad.status_code, 200)
+        self.assertIsNone(LibroControlados.objects.filter(receta=rec_ctrl, lote=lote_ctrl).first())
+        self.assertTrue(
+            AuditoriaInmutable.objects.filter(
+                accion='Intento Fallido de Validación 2FA en Dispensación Controlada',
+                entidad_afectada=f'Receta {rec_ctrl.numero_receta}',
+            ).exists()
+        )
+        # PIN 2FA correcto -> autoriza, dispensa y asienta automáticamente en Libro de Controlados
         resp_ctrl_disp = self.client.post(reverse('dispensacion:dispensar_receta', args=[rec_ctrl.pk]), {
             f'lote_{det_ctrl.pk}': lote_ctrl.pk,
             f'cantidad_{det_ctrl.pk}': '10',
+            'pin_qf': '654321',
             'firma_digital': firma_png_min,
         })
         self.assertEqual(resp_ctrl_disp.status_code, 302)
         asiento = LibroControlados.objects.filter(receta=rec_ctrl, lote=lote_ctrl).first()
         self.assertIsNotNone(asiento)
+        self.assertTrue(asiento.verificacion_2fa)
 
         # Administrador mantiene 403 en /controlados/libro/, pero ve el Folio #X en /auditoria/
         self.client.login(username='admin_eva4', password='Password123!')

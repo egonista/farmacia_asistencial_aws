@@ -814,8 +814,44 @@ def dispensar_receta(request, receta_pk):
         messages.error(request, 'Esta receta no tiene medicamentos con saldo pendiente de entrega.')
         return redirect('dispensacion:receta_detalle', pk=receta.pk)
 
+    requiere_pin_qf = bool(receta.es_controlada and not receta.autorizada_qf and request.user.rol == 'quimico')
+
     if request.method == 'POST':
-        try:
+        pin_2fa_ok = True
+        if requiere_pin_qf:
+            pin_qf = request.POST.get('pin_qf', '').strip()
+            if not request.user.pin_seguridad and not request.user.totp_secret:
+                pin_2fa_ok = False
+                messages.error(
+                    request,
+                    'Su cuenta Q.F. no tiene un PIN de seguridad (2FA) configurado. '
+                    'Solicite al Administrador definirlo en Gestión de Usuarios.'
+                )
+            else:
+                pin_valido = False
+                if pin_qf:
+                    if request.user.pin_seguridad:
+                        from django.contrib.auth.hashers import check_password
+                        pin_valido = check_password(pin_qf, request.user.pin_seguridad)
+                    elif request.user.totp_secret:
+                        import pyotp
+                        pin_valido = pyotp.TOTP(request.user.totp_secret).verify(pin_qf)
+                if not pin_valido:
+                    pin_2fa_ok = False
+                    registrar_auditoria(
+                        request.user,
+                        'Intento Fallido de Validación 2FA en Dispensación Controlada',
+                        f'Receta {receta.numero_receta}',
+                        valores_nuevos={'rol': request.user.rol, 'paciente': receta.paciente.rut},
+                    )
+                    messages.error(
+                        request,
+                        'PIN de doble factor (2FA) del Químico Farmacéutico incorrecto o vacío. '
+                        'Dispensación controlada rechazada.'
+                    )
+
+        if pin_2fa_ok:
+          try:
             with transaction.atomic():
                 # Validar datos del tercero autorizado si corresponde
                 retiro_tercero = request.POST.get('retiro_tercero') == 'on'
@@ -1145,6 +1181,8 @@ def dispensar_receta(request, receta_pk):
                 }
                 if folios_controlados:
                     valores_aud_disp['folios_controlados'] = folios_controlados
+                if requiere_pin_qf:
+                    valores_aud_disp['verificacion_2fa_qf'] = True
                 registrar_auditoria(
                     request.user,
                     'Dispensación realizada',
@@ -1167,9 +1205,9 @@ def dispensar_receta(request, receta_pk):
                 )
                 return redirect('dispensacion:dispensar')
 
-        except ValueError as ve:
+          except ValueError as ve:
             messages.error(request, str(ve))
-        except Exception:
+          except Exception:
             logger.exception('Error inesperado al completar la dispensación de receta %s', receta.numero_receta)
             messages.error(request, 'No fue posible completar la entrega. Verifique los datos e intente nuevamente.')
 
@@ -1193,6 +1231,7 @@ def dispensar_receta(request, receta_pk):
 
     ctx_doc = _construir_contexto_documento_receta(receta, incluir_lotes=False)
     ctx_doc['detalles_info'] = detalles_info
+    ctx_doc['requiere_pin_qf'] = requiere_pin_qf
     return render(request, 'dispensacion/dispensar_receta.html', ctx_doc)
 
 

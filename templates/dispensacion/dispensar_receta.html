@@ -93,7 +93,7 @@
         {% elif receta.es_controlada and user.rol == 'quimico' %}
         <div class="alert alert-warning py-2 mb-3">
             <i class="bi bi-shield-lock-fill me-2"></i>
-            <strong>Despacho Directo por Químico Farmacéutico:</strong> Al confirmar la entrega, quedará firmada y asentada automáticamente en el Libro Oficial de Controlados.
+            <strong>Despacho Directo por Químico Farmacéutico:</strong> Requiere validación con su <strong>PIN de doble factor (2FA)</strong> y firma manuscrita. Al confirmar, quedará asentada automáticamente en el Libro Oficial de Controlados.
         </div>
         {% endif %}
 
@@ -121,6 +121,32 @@
             <label class="form-label fw-bold">Observaciones de Entrega / Consejería Farmacéutica</label>
             <textarea name="observaciones" class="form-control" rows="2" placeholder="Opcional: indicaciones adicionales entregadas al paciente o familiar en ventanilla..."></textarea>
         </div>
+
+        {% if requiere_pin_qf %}
+        <!-- Validación de Doble Factor (2FA) obligatoria para autorización y entrega directa por Q.F. -->
+        <div class="card border-danger mb-3 shadow-sm">
+            <div class="card-header bg-danger text-white">
+                <i class="bi bi-shield-lock-fill me-2"></i>Validación de Doble Factor (2FA) — Químico Farmacéutico (D.S. 404/405)
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">
+                    Esta receta controlada aún no cuenta con visación previa. Ingrese su <strong>PIN personal de seguridad (2FA)</strong> para autorizar y dispensar en un solo paso.
+                </p>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-5">
+                        <label for="id_pin_qf_dispensar" class="form-label fw-bold small text-danger mb-1">
+                            <i class="bi bi-key-fill me-1"></i>PIN de Seguridad Q.F. (Obligatorio)
+                        </label>
+                        <input type="password" id="id_pin_qf_dispensar" name="pin_qf" class="form-control border-danger"
+                               placeholder="Ingrese su PIN 2FA de Químico Farmacéutico" autocomplete="off" required>
+                    </div>
+                    <div class="col-md-7 small text-muted pb-1">
+                        <i class="bi bi-journal-check text-danger me-1"></i>Al validar el PIN y confirmar la entrega se registrará automáticamente el asiento foliado en el Libro Oficial de Controlados.
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
 
         <!-- Firma del Funcionario (la firma de conformidad del paciente aparece en el comprobante final) -->
         <div class="card mb-3">
