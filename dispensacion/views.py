@@ -824,7 +824,7 @@ def dispensar_receta(request, receta_pk):
                 pin_2fa_ok = False
                 messages.error(
                     request,
-                    'Su cuenta Q.F. no tiene un PIN de seguridad (2FA) configurado. '
+                    'Su cuenta Q.F. no tiene un PIN de seguridad configurado. '
                     'Solicite al Administrador definirlo en Gestión de Usuarios.'
                 )
             else:
@@ -846,7 +846,7 @@ def dispensar_receta(request, receta_pk):
                     )
                     messages.error(
                         request,
-                        'PIN de doble factor (2FA) del Químico Farmacéutico incorrecto o vacío. '
+                        'PIN de seguridad del Químico Farmacéutico incorrecto. '
                         'Dispensación controlada rechazada.'
                     )
 
