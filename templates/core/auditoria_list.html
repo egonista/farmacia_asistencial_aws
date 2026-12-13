@@ -6,13 +6,18 @@
         <h1 class="page-title"><i class="bi bi-shield-check"></i>Auditoría y Bitácora de Actividades</h1>
         <p class="page-subtitle">Supervisión detallada de las acciones realizadas por cada funcionario y estudiante en la farmacia</p>
     </div>
-    {% if user.rol == 'admin' %}
-    <div class="page-actions">
+    <div class="page-actions d-flex align-items-center gap-2 flex-wrap">
+        <button type="button" id="btnAuditoriaLive" class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-2" title="Actualización automática cada 4 segundos (clic para pausar o reanudar)">
+            <span id="dotAuditoriaLive" class="audit-live-dot is-live"></span>
+            <span id="txtAuditoriaLive">En vivo</span>
+            <span id="horaAuditoriaLive" class="text-muted small d-none d-sm-inline"></span>
+        </button>
+        {% if user.rol == 'admin' %}
         <a href="{% url 'reportes:exportar_evidencia_taller' %}" class="btn btn-soft-success">
             <i class="bi bi-file-earmark-excel-fill"></i>Descargar Evidencia del Taller (Excel)
         </a>
+        {% endif %}
     </div>
-    {% endif %}
 </div>
 
 <!-- Filtros de Auditoría -->
@@ -67,7 +72,7 @@
                 </thead>
                 <tbody>
                     {% for reg in registros %}
-                    <tr>
+                    <tr data-audit-id="{{ reg.id }}">
                         <td class="whitespace-nowrap text-nowrap">
                             <div class="small fw-semibold text-dark">
                                 <span class="font-monospace text-muted me-1">#{{ reg.id }}</span>{{ reg.timestamp|date:"d/m/Y H:i:s" }}
@@ -156,4 +161,151 @@
     </div>
 </div>
 </div>
+<style>
+.audit-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    background-color: #6c757d;
+}
+.audit-live-dot.is-live {
+    background-color: #198754;
+    animation: auditPulse 1.8s infinite;
+}
+@keyframes auditPulse {
+    0% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.55); }
+    70% { box-shadow: 0 0 0 6px rgba(25, 135, 84, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); }
+}
+tr.audit-row-new {
+    transition: background-color 0.8s ease;
+}
+</style>
+<script>
+(function() {
+    const container = document.getElementById('liveResultsAuditoria');
+    const btnLive = document.getElementById('btnAuditoriaLive');
+    const dotLive = document.getElementById('dotAuditoriaLive');
+    const txtLive = document.getElementById('txtAuditoriaLive');
+    const horaLive = document.getElementById('horaAuditoriaLive');
+    const filtroForm = document.querySelector('form[data-live-filter="#liveResultsAuditoria"]');
+    if (!container || !btnLive) return;
+
+    let liveActivo = true;
+    let enCurso = false;
+    let ultimoCambioFiltro = 0;
+
+    function obtenerIds(root) {
+        return Array.from(root.querySelectorAll('tr[data-audit-id]')).map(function(tr) {
+            return tr.getAttribute('data-audit-id');
+        });
+    }
+
+    function marcarHoraSync() {
+        if (!horaLive) return;
+        const ahora = new Date();
+        horaLive.textContent = ahora.toLocaleTimeString('es-CL', { hour12: false });
+    }
+
+    function actualizarUiBoton() {
+        if (liveActivo) {
+            btnLive.classList.remove('btn-outline-secondary');
+            btnLive.classList.add('btn-outline-success');
+            if (dotLive) dotLive.classList.add('is-live');
+            if (txtLive) txtLive.textContent = 'En vivo';
+        } else {
+            btnLive.classList.remove('btn-outline-success');
+            btnLive.classList.add('btn-outline-secondary');
+            if (dotLive) dotLive.classList.remove('is-live');
+            if (txtLive) txtLive.textContent = 'Pausado';
+        }
+    }
+
+    function construirUrlActual() {
+        const base = window.location.pathname;
+        if (!filtroForm) return window.location.href;
+        const params = new URLSearchParams(new FormData(filtroForm));
+        const limpios = new URLSearchParams();
+        params.forEach(function(val, key) {
+            if ((val || '').trim() !== '') limpios.append(key, val.trim());
+        });
+        const qs = limpios.toString();
+        return qs ? (base + '?' + qs) : base;
+    }
+
+    async function refrescarAuditoria(forzar) {
+        if (!liveActivo || enCurso) return;
+        if (document.hidden && !forzar) return;
+        // No colapsar si el usuario está inspeccionando un detalle abierto o escribiendo en el buscador
+        if (container.querySelector('.audit-detail-row.show, .audit-detail-row.collapsing')) return;
+        if (filtroForm && document.activeElement && filtroForm.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+            return;
+        }
+        if (Date.now() - ultimoCambioFiltro < 800) return;
+
+        enCurso = true;
+        try {
+            const resp = await fetch(construirUrlActual(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            if (!resp.ok) return;
+            const html = await resp.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const nuevo = doc.getElementById('liveResultsAuditoria');
+            if (!nuevo) return;
+
+            const idsPrevios = obtenerIds(container);
+            const idsNuevos = obtenerIds(nuevo);
+            marcarHoraSync();
+
+            if (idsPrevios.join(',') === idsNuevos.join(',')) return;
+
+            const setPrevios = new Set(idsPrevios);
+            const teniaDatos = idsPrevios.length > 0;
+            container.innerHTML = nuevo.innerHTML;
+
+            if (teniaDatos) {
+                container.querySelectorAll('tr[data-audit-id]').forEach(function(tr) {
+                    const id = tr.getAttribute('data-audit-id');
+                    if (!setPrevios.has(id)) {
+                        tr.classList.add('table-success', 'audit-row-new');
+                        setTimeout(function() {
+                            tr.classList.remove('table-success');
+                        }, 3500);
+                    }
+                });
+            }
+        } catch (_err) {
+            // Silencioso en caso de microcorte temporal de red
+        } finally {
+            enCurso = false;
+        }
+    }
+
+    btnLive.addEventListener('click', function() {
+        liveActivo = !liveActivo;
+        actualizarUiBoton();
+        if (liveActivo) refrescarAuditoria(true);
+    });
+
+    document.addEventListener('cesfam:live-filter-updated', function() {
+        ultimoCambioFiltro = Date.now();
+        marcarHoraSync();
+    });
+
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && liveActivo) refrescarAuditoria(true);
+    });
+
+    window.addEventListener('focus', function() {
+        if (liveActivo) refrescarAuditoria(true);
+    });
+
+    marcarHoraSync();
+    setInterval(function() { refrescarAuditoria(false); }, 4000);
+})();
+</script>
 {% endblock %}
