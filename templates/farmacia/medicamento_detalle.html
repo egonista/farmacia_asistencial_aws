@@ -67,24 +67,25 @@
             <p class="mb-2"><strong>Nombre Comercial:</strong> {{ medicamento.nombre_comercial|default:"—" }}</p>
             <p class="mb-2"><strong>Concentración:</strong> {{ medicamento.concentracion }}</p>
             <p class="mb-2"><strong>Forma Farmacéutica:</strong> {{ medicamento.forma_farmaceutica }}</p>
+            <p class="mb-2"><strong>Unidad de Medida:</strong> <span class="badge bg-light text-dark border">{{ medicamento.get_unidad_medida_display }}</span></p>
             <p class="mb-2"><strong>Categoría:</strong> <span class="badge bg-secondary">{{ medicamento.categoria.nombre }}</span></p>
             <hr>
             <div class="d-flex justify-content-between align-items-center mb-1">
                 <span><strong>Stock Total Vigente:</strong></span>
-                <span class="fs-3 fw-bolder {% if medicamento.en_quiebre %}text-danger{% else %}text-success{% endif %}">{{ medicamento.stock_total }}</span>
+                <span class="fs-3 fw-bolder {% if medicamento.en_quiebre %}text-danger{% else %}text-success{% endif %}">{{ medicamento.stock_total }} <span class="fs-6 fw-normal text-muted">{{ medicamento.unidad_medida_plural }}</span></span>
             </div>
             <div class="small bg-light border rounded px-2 py-1 mb-2 d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-shop-window text-success me-1"></i>Vitrina: <strong>{{ medicamento.stock_vitrina }} unid.</strong></span>
+                <span><i class="bi bi-shop-window text-success me-1"></i>Vitrina: <strong>{{ medicamento.stock_vitrina }} {{ medicamento.unidad_medida_plural }}</strong></span>
                 <span class="text-muted">|</span>
-                <span><i class="bi bi-building text-dark me-1"></i>Bodega: <strong>{{ medicamento.stock_bodega }} unid.</strong></span>
+                <span><i class="bi bi-building text-dark me-1"></i>Bodega: <strong>{{ medicamento.stock_bodega }} {{ medicamento.unidad_medida_plural }}</strong></span>
             </div>
             <div class="d-flex justify-content-between small text-muted mb-1">
                 <span>Umbral Mínimo (Alerta Quiebre):</span>
-                <strong>{{ medicamento.stock_minimo }} unid.</strong>
+                <strong>{{ medicamento.stock_minimo }} {{ medicamento.unidad_medida_plural }}</strong>
             </div>
             <div class="d-flex justify-content-between small text-muted">
                 <span>Capacidad Máxima:</span>
-                <strong>{{ medicamento.stock_maximo }} unid.</strong>
+                <strong>{{ medicamento.stock_maximo }} {{ medicamento.unidad_medida_plural }}</strong>
             </div>
             {% if medicamento.es_controlado %}
             <div class="alert alert-danger py-2 mt-3 mb-0 small">
@@ -125,7 +126,7 @@
                         <tr data-vencido="{{ l.esta_vencido|yesno:'true,false' }}" class="{% if l.esta_vencido %}table-danger{% elif forloop.first and not l.esta_vencido %}table-success{% endif %}">
                             <td><code class="fw-bold">{{ l.numero_lote }}</code></td>
                             <td class="small">{{ l.ubicacion.nombre }}</td>
-                            <td class="fw-bolder">{{ l.cantidad_actual }} <small class="text-muted fw-normal">/ {{ l.cantidad_inicial }}</small></td>
+                            <td class="fw-bolder text-nowrap">{{ l.cantidad_actual }} <small class="text-muted fw-normal">/ {{ l.cantidad_inicial }} {{ medicamento.unidad_medida_plural }}</small></td>
                             <td class="small">{{ l.fecha_vencimiento|date:"d/m/Y" }}</td>
                             <td class="small fw-bold">{{ l.dias_para_vencer }}d</td>
                             <td><span class="badge badge-{{ l.alerta_vencimiento }}">{{ l.alerta_vencimiento|upper }}</span></td>

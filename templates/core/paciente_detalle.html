@@ -3,20 +3,49 @@
 {% block content %}
 <div class="page-header">
     <div class="page-title-group">
-        <h1 class="page-title"><i class="bi bi-person-vcard-fill"></i>{{ paciente.nombre_completo }}</h1>
+        <h1 class="page-title">
+            <i class="bi bi-person-vcard-fill"></i>{{ paciente.nombre_completo }}
+            {% if not paciente.activo %}<span class="badge bg-secondary ms-2 fs-6">Inactivo</span>{% endif %}
+        </h1>
         <p class="page-subtitle">Ficha clínica del beneficiario, adscripción a garantías explícitas GES/AUGE e historial de prescripciones</p>
     </div>
     <div class="page-actions">
         {% if user.rol == 'admin' or user.rol == 'quimico' %}
         <button type="button" class="btn btn-surface" data-bs-toggle="modal" data-bs-target="#modalEditarPaciente">
-            <i class="bi bi-pencil-square"></i>Editar Datos del Paciente
+            <i class="bi bi-pencil-square"></i>Editar Ficha
         </button>
         <button type="button" class="btn btn-soft-primary" data-bs-toggle="modal" data-bs-target="#modalInscribirGES">
-            <i class="bi bi-shield-plus"></i>Acreditar en Patología GES
+            <i class="bi bi-shield-plus"></i>Acreditar GES
         </button>
+        {% if paciente.activo %}
         <a href="{% url 'dispensacion:receta_crear' %}" class="btn btn-cesfam">
             <i class="bi bi-file-earmark-plus"></i>Emitir Receta
         </a>
+        {% endif %}
+        <form method="post" class="d-inline m-0"
+              data-confirm="{% if paciente.activo %}¿Desactivar la ficha de {{ paciente.nombre_completo }}? Se ocultará del padrón activo conservando todo su historial clínico.{% else %}¿Reactivar la ficha de {{ paciente.nombre_completo }} en el padrón activo?{% endif %}"
+              data-confirm-title="{% if paciente.activo %}Desactivar Ficha de Paciente{% else %}Reactivar Ficha de Paciente{% endif %}"
+              data-confirm-btn="{% if paciente.activo %}Desactivar{% else %}Reactivar{% endif %}"
+              data-confirm-variant="{% if paciente.activo %}warning{% else %}success{% endif %}">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="toggle_activo_paciente">
+            <button type="submit" class="btn {% if paciente.activo %}btn-soft-danger{% else %}btn-dispensar{% endif %}">
+                <i class="bi {% if paciente.activo %}bi-person-slash{% else %}bi-person-check{% endif %}"></i>{% if paciente.activo %}Desactivar{% else %}Reactivar{% endif %}
+            </button>
+        </form>
+        {% if user.rol == 'admin' and not tiene_historial_clinico %}
+        <form method="post" class="d-inline m-0"
+              data-confirm="¿Eliminar definitivamente la ficha de {{ paciente.nombre_completo }} ({{ paciente.rut }})? Esta acción solo está disponible porque no posee recetas ni entregas."
+              data-confirm-title="Eliminar Ficha de Paciente"
+              data-confirm-btn="Sí, eliminar"
+              data-confirm-variant="danger">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="eliminar_paciente">
+            <button type="submit" class="btn btn-soft-danger" title="Eliminar ficha sin historial clínico">
+                <i class="bi bi-trash3"></i>
+            </button>
+        </form>
+        {% endif %}
         {% endif %}
         <a href="{% url 'core:paciente_list' %}" class="btn btn-surface">
             <i class="bi bi-arrow-left"></i>Volver a Pacientes
@@ -34,7 +63,9 @@
             <p class="mb-2"><strong>Previsión:</strong> <span class="badge bg-primary">{{ paciente.get_prevision_display }}</span></p>
             <p class="mb-2"><strong>Paciente Crónico:</strong> {% if paciente.cronico %}<span class="badge bg-warning text-dark">Sí (PSCV)</span>{% else %}<span class="badge bg-secondary">No</span>{% endif %}</p>
             <p class="mb-2"><strong>Teléfono:</strong> {{ paciente.telefono|default:"—" }}</p>
-            <p class="mb-3"><strong>Dirección:</strong> {{ paciente.direccion|default:"—" }}</p>
+            <p class="mb-2"><strong>Correo:</strong> {{ paciente.email|default:"—" }}</p>
+            <p class="mb-2"><strong>Dirección:</strong> {{ paciente.direccion|default:"—" }}</p>
+            <p class="mb-3"><strong>Estado Ficha:</strong> {% if paciente.activo %}<span class="badge bg-success">Activo en padrón</span>{% else %}<span class="badge bg-secondary">Inactivo / Egresado</span>{% endif %}</p>
 
             <h6 class="fw-bolder text-uppercase small text-primary border-top pt-3 mb-2">
                 <i class="bi bi-person-check me-1"></i>Tercero Autorizado para Retiro
@@ -51,20 +82,64 @@
     <div class="col-md-8">
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-shield-check text-danger me-2"></i>Patologías Garantizadas GES / AUGE Activas</span>
+                <span><i class="bi bi-shield-check text-danger me-2"></i>Patologías Garantizadas GES / AUGE</span>
                 <a href="{% url 'ges:verificar_ges' paciente.pk %}" class="btn btn-sm btn-outline-primary py-0">Verificar Todas las Cuotas</a>
             </div>
             <div class="card-body">
                 {% for ig in inscripciones_ges %}
-                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-2 mb-2">
                     <div>
                         <span class="badge bg-dark me-1">{{ ig.patologia.codigo }}</span>
-                        <strong>{{ ig.patologia.nombre }}</strong><br>
+                        <strong>{{ ig.patologia.nombre }}</strong>
+                        {% if ig.activa %}
+                        <span class="badge bg-success ms-1">Vigente</span>
+                        {% else %}
+                        <span class="badge bg-secondary ms-1">Suspendida</span>
+                        {% endif %}
+                        <br>
                         <small class="text-muted">Acreditado: {{ ig.fecha_inscripcion|date:"d/m/Y" }} | Vigencia: {{ ig.fecha_inicio_periodo|date:"d/m/Y" }} al {{ ig.fecha_fin_periodo|date:"d/m/Y" }}</small>
                     </div>
-                    <a href="{% url 'ges:inscripcion_detalle' ig.pk %}" class="btn btn-sm btn-outline-dark">
-                        <i class="bi bi-basket2 me-1"></i>Ver Saldo de Cuotas
-                    </a>
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        <a href="{% url 'ges:inscripcion_detalle' ig.pk %}" class="btn btn-sm btn-outline-dark">
+                            <i class="bi bi-basket2 me-1"></i>Cuotas
+                        </a>
+                        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                        <form method="post" class="d-inline m-0">
+                            {% csrf_token %}
+                            <input type="hidden" name="accion" value="gestionar_ges">
+                            <input type="hidden" name="inscripcion_id" value="{{ ig.pk }}">
+                            <input type="hidden" name="subaccion" value="renovar">
+                            <button type="submit" class="btn btn-sm btn-soft-primary" title="Renovar vigencia por 1 año">
+                                <i class="bi bi-arrow-repeat"></i>
+                            </button>
+                        </form>
+                        <form method="post" class="d-inline m-0">
+                            {% csrf_token %}
+                            <input type="hidden" name="accion" value="gestionar_ges">
+                            <input type="hidden" name="inscripcion_id" value="{{ ig.pk }}">
+                            <input type="hidden" name="subaccion" value="toggle_estado">
+                            <button type="submit" class="btn btn-sm {% if ig.activa %}btn-outline-warning text-dark{% else %}btn-dispensar{% endif %}"
+                                    title="{% if ig.activa %}Suspender garantía GES{% else %}Reactivar garantía GES{% endif %}">
+                                <i class="bi {% if ig.activa %}bi-pause-circle{% else %}bi-play-circle{% endif %}"></i>
+                            </button>
+                        </form>
+                        {% if not ig.tiene_cuotas %}
+                        <form method="post" class="d-inline m-0"
+                              data-confirm="¿Quitar la patología [{{ ig.patologia.codigo }}] {{ ig.patologia.nombre }} de esta ficha?"
+                              data-confirm-title="Quitar Patología GES"
+                              data-confirm-btn="Sí, quitar"
+                              data-confirm-variant="danger">
+                            {% csrf_token %}
+                            <input type="hidden" name="accion" value="gestionar_ges">
+                            <input type="hidden" name="inscripcion_id" value="{{ ig.pk }}">
+                            <input type="hidden" name="subaccion" value="eliminar">
+                            <button type="submit" class="btn btn-sm btn-soft-danger" title="Quitar patología GES (sin cuotas entregadas)">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </form>
+                        {% endif %}
+                        {% endif %}
+                    </div>
                 </div>
                 {% empty %}
                 {% if user.rol == 'admin' or user.rol == 'quimico' %}
@@ -116,11 +191,22 @@
                 <input type="hidden" name="accion" value="editar_paciente">
                 <div class="modal-body">
                     <div class="row g-3">
-                        <div class="col-md-4"><label class="form-label fw-bold">Nombres</label><input type="text" name="nombres" class="form-control" value="{{ paciente.nombres }}" required></div>
-                        <div class="col-md-4"><label class="form-label fw-bold">Apellido Paterno</label><input type="text" name="apellido_paterno" class="form-control" value="{{ paciente.apellido_paterno }}" required></div>
-                        <div class="col-md-4"><label class="form-label fw-bold">Apellido Materno</label><input type="text" name="apellido_materno" class="form-control" value="{{ paciente.apellido_materno }}" required></div>
+                        <div class="col-md-4"><label class="form-label fw-bold">RUT</label><input type="text" class="form-control bg-light" value="{{ paciente.rut }}" disabled></div>
+                        <div class="col-md-4"><label class="form-label fw-bold">Fecha de Nacimiento *</label><input type="date" name="fecha_nacimiento" class="form-control" value="{{ paciente.fecha_nacimiento|date:'Y-m-d' }}" required></div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Sexo *</label>
+                            <select name="sexo" class="form-select" required>
+                                {% for codigo, etiqueta in sexos %}
+                                <option value="{{ codigo }}" {% if paciente.sexo == codigo %}selected{% endif %}>{{ etiqueta }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4"><label class="form-label fw-bold">Nombres *</label><input type="text" name="nombres" class="form-control" value="{{ paciente.nombres }}" required></div>
+                        <div class="col-md-4"><label class="form-label fw-bold">Apellido Paterno *</label><input type="text" name="apellido_paterno" class="form-control" value="{{ paciente.apellido_paterno }}" required></div>
+                        <div class="col-md-4"><label class="form-label fw-bold">Apellido Materno *</label><input type="text" name="apellido_materno" class="form-control" value="{{ paciente.apellido_materno }}" required></div>
                         <div class="col-md-4"><label class="form-label fw-bold">Teléfono</label><input type="text" name="telefono" class="form-control" value="{{ paciente.telefono }}"></div>
-                        <div class="col-md-8"><label class="form-label fw-bold">Dirección</label><input type="text" name="direccion" class="form-control" value="{{ paciente.direccion }}"></div>
+                        <div class="col-md-4"><label class="form-label fw-bold">Correo Electrónico</label><input type="email" name="email" class="form-control" value="{{ paciente.email }}"></div>
+                        <div class="col-md-4"><label class="form-label fw-bold">Dirección</label><input type="text" name="direccion" class="form-control" value="{{ paciente.direccion }}"></div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Previsión</label>
                             <select name="prevision" class="form-select">
@@ -164,12 +250,24 @@
                 {% csrf_token %}
                 <input type="hidden" name="accion" value="inscribir_ges">
                 <div class="modal-body">
-                    <label class="form-label fw-bold">Seleccione Problema de Salud Garantizado (GES / AUGE)</label>
-                    <select name="patologia_id" class="form-select" required>
-                        {% for p in patologias_ges %}
-                        <option value="{{ p.pk }}">[{{ p.codigo }}] {{ p.nombre }}</option>
-                        {% endfor %}
-                    </select>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Problema de Salud Garantizado (GES / AUGE)</label>
+                        <select name="patologia_id" class="form-select" required>
+                            {% for p in patologias_ges %}
+                            <option value="{{ p.pk }}">[{{ p.codigo }}] {{ p.nombre }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Inicio Vigencia</label>
+                            <input type="date" name="fecha_inicio_periodo" class="form-control form-control-sm" value="{{ hoy_iso }}" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold">Término Vigencia</label>
+                            <input type="date" name="fecha_fin_periodo" class="form-control form-control-sm" value="{{ fin_ges_iso }}" required>
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -179,4 +277,16 @@
         </div>
     </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+{% if abrir_editar and user.rol == 'admin' or abrir_editar and user.rol == 'quimico' %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const modalEl = document.getElementById('modalEditarPaciente');
+    if (modalEl && window.bootstrap) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+});
+</script>
+{% endif %}
 {% endblock %}

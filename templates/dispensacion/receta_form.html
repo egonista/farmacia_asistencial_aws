@@ -37,10 +37,10 @@
             <h5>Medicamentos Prescritos</h5>
             <div id="medicamentos-container">
                 <div class="row g-2 mb-2 medicamento-row">
-                    <div class="col-md-4"><select name="medicamento_id" class="form-select"><option value="">Seleccione...</option>{% for m in medicamentos %}<option value="{{ m.pk }}">{{ m.nombre_generico }} {{ m.concentracion }}</option>{% endfor %}</select></div>
-                    <div class="col-md-2"><input type="number" name="cantidad" class="form-control" placeholder="Cantidad" min="1"></div>
+                    <div class="col-md-4"><select name="medicamento_id" class="form-select sel-med-receta" onchange="actualizarUnidadFilaReceta(this)"><option value="">Seleccione...</option>{% for m in medicamentos %}<option value="{{ m.pk }}" data-unidad-plural="{{ m.unidad_medida_plural }}">{{ m.nombre_generico }} {{ m.concentracion }} ({{ m.unidad_medida_plural }})</option>{% endfor %}</select></div>
+                    <div class="col-md-3"><div class="input-group"><input type="number" name="cantidad" class="form-control" placeholder="Cantidad" min="1"><span class="input-group-text bg-light small fw-semibold unidad-receta-lbl">Unidades</span></div></div>
                     <div class="col-md-3"><input type="text" name="posologia" class="form-control" placeholder="Posología"></div>
-                    <div class="col-md-2"><input type="number" name="dias_tratamiento" class="form-control" placeholder="Días" value="30"></div>
+                    <div class="col-md-2"><input type="number" name="dias_tratamiento" class="form-control" placeholder="Días" min="1" step="1" value="30"></div>
                 </div>
             </div>
             <button type="button" class="btn btn-sm btn-soft-primary btn-compact-action mt-2" onclick="agregarMedicamento()"><i class="bi bi-plus"></i>Agregar medicamento</button>
@@ -114,13 +114,28 @@
 {% endblock %}
 {% block extra_js %}
 <script>
+function actualizarUnidadFilaReceta(sel) {
+    if (!sel) return;
+    const row = sel.closest('.medicamento-row');
+    if (!row) return;
+    const lbl = row.querySelector('.unidad-receta-lbl');
+    if (!lbl) return;
+    const opt = sel.options[sel.selectedIndex];
+    lbl.textContent = (opt && opt.dataset && opt.dataset.unidadPlural) || 'Unidades';
+}
+
 function agregarMedicamento() {
     const container = document.getElementById('medicamentos-container');
     const rows = container.querySelectorAll('.medicamento-row');
     const clone = rows[0].cloneNode(true);
     clone.querySelectorAll('input, select').forEach(el => el.value = '');
+    const sel = clone.querySelector('.sel-med-receta');
+    if (sel) actualizarUnidadFilaReceta(sel);
     container.appendChild(clone);
 }
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.sel-med-receta').forEach(actualizarUnidadFilaReceta);
+});
 {% if user.rol == 'admin' %}
 (function() {
     const form = document.getElementById('formNuevoMedicoRapido');

@@ -37,7 +37,7 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <div>
                     <strong>{{ info.detalle.medicamento.nombre_generico }} {{ info.detalle.medicamento.concentracion }}</strong>
-                    — Saldo Pendiente: <span class="badge bg-dark">{{ info.cantidad_pendiente }} {{ info.detalle.medicamento.get_unidad_medida_display }}</span>
+                    — Saldo Pendiente: <span class="badge bg-dark">{{ info.cantidad_pendiente }} {{ info.detalle.medicamento.unidad_medida_plural }}</span>
                     {% if info.detalle.medicamento.es_controlado %}
                     <span class="badge bg-danger ms-2"><i class="bi bi-shield-lock-fill me-1"></i>CONTROLADO (Psicotrópico / Estupefaciente)</span>
                     {% endif %}
@@ -52,7 +52,7 @@
                         <select name="lote_{{ info.detalle.id }}" class="form-select">
                             {% for l in info.lotes_fefo %}
                             <option value="{{ l.pk }}" {% if info.lote_sugerido and l.pk == info.lote_sugerido.pk %}selected{% endif %}>
-                                {{ l.numero_lote }} ({{ l.ubicacion.nombre }}) - Stock: {{ l.cantidad_actual }} - Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }}{% if forloop.first %} ✓ 1° FEFO{% endif %}
+                                {{ l.numero_lote }} ({{ l.ubicacion.nombre }}) - Stock: {{ l.cantidad_actual }} {{ info.detalle.medicamento.unidad_medida_plural }} - Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }}{% if forloop.first %} ✓ 1° FEFO{% endif %}
                             </option>
                             {% endfor %}
                         </select>
@@ -61,7 +61,7 @@
                             <i class="bi bi-exclamation-triangle-fill me-1"></i>
                             Sin stock vigente en <strong>Vitrina</strong>.
                             {% if info.stock_bodega > 0 %}
-                            Hay <strong>{{ info.stock_bodega }} unid.</strong> en Bodega Central —
+                            Hay <strong>{{ info.stock_bodega }} {{ info.detalle.medicamento.unidad_medida_plural }}</strong> en Bodega Central —
                             <a href="{% url 'farmacia:traspaso' %}?medicamento={{ info.detalle.medicamento.pk }}" class="fw-bold alert-link">Realizar traspaso</a>.
                             {% else %}
                             Sin existencias en Bodega ni Vitrina.
@@ -69,11 +69,14 @@
                         </div>
                         {% endif %}
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-md-3">
                         <label class="form-label fw-bold">Cantidad a Entregar</label>
-                        <input type="number" name="cantidad_{{ info.detalle.id }}" class="form-control" min="0" max="{{ info.cantidad_pendiente }}" value="{{ info.cantidad_pendiente }}">
+                        <div class="input-group">
+                            <input type="number" name="cantidad_{{ info.detalle.id }}" class="form-control" min="0" max="{{ info.cantidad_pendiente }}" value="{{ info.cantidad_pendiente }}">
+                            <span class="input-group-text bg-light small fw-semibold">{{ info.detalle.medicamento.unidad_medida_plural }}</span>
+                        </div>
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-md-5">
                         <label class="form-label fw-bold">Justificación Técnica (Solo si cambia el lote sugerido)</label>
                         <input type="text" name="justificacion_{{ info.detalle.id }}" class="form-control" placeholder="Obligatoria únicamente si selecciona un lote distinto al 1° sugerido">
                     </div>

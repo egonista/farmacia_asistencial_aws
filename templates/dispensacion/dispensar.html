@@ -134,20 +134,20 @@
                         <div class="{% if not forloop.last %}mb-2{% endif %}">
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <span class="fw-semibold text-dark">{{ ds.detalle.medicamento.nombre_generico }} {{ ds.detalle.medicamento.concentracion }}</span>
-                                <span class="badge bg-dark text-nowrap">{{ ds.detalle.cantidad_pendiente }} unid.</span>
+                                <span class="badge bg-dark text-nowrap">{{ ds.detalle.cantidad_pendiente }} {{ ds.detalle.medicamento.unidad_medida_plural }}</span>
                             </div>
                             <div class="mt-1">
                                 {% if ds.vitrina_suficiente %}
                                 <span class="badge bg-success bg-opacity-10 text-success border border-success fw-semibold">
-                                    <i class="bi bi-check2 me-1"></i>En vitrina: {{ ds.stock_vitrina }}
+                                    <i class="bi bi-check2 me-1"></i>En vitrina: {{ ds.stock_vitrina }} {{ ds.detalle.medicamento.unidad_medida_plural }}
                                 </span>
                                 {% elif ds.stock_vitrina > 0 %}
                                 <span class="badge bg-warning bg-opacity-25 text-dark border border-warning fw-semibold">
-                                    <i class="bi bi-exclamation-triangle me-1"></i>Vitrina: {{ ds.stock_vitrina }} · Bodega: {{ ds.stock_bodega }}
+                                    <i class="bi bi-exclamation-triangle me-1"></i>Vitrina: {{ ds.stock_vitrina }} · Bodega: {{ ds.stock_bodega }} {{ ds.detalle.medicamento.unidad_medida_plural }}
                                 </span>
                                 {% elif ds.stock_bodega > 0 %}
                                 <span class="badge bg-warning bg-opacity-25 text-dark border border-warning fw-semibold">
-                                    <i class="bi bi-box-seam me-1"></i>Stock bajo / en bodega: {{ ds.stock_bodega }}
+                                    <i class="bi bi-box-seam me-1"></i>Stock bajo / en bodega: {{ ds.stock_bodega }} {{ ds.detalle.medicamento.unidad_medida_plural }}
                                 </span>
                                 {% else %}
                                 <span class="badge bg-danger bg-opacity-10 text-danger border border-danger fw-semibold">

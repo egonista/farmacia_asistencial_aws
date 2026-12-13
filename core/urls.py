@@ -41,6 +41,7 @@ urlpatterns = [
     path('admin-panel/banco-pacientes/', views.banco_pacientes, name='banco_pacientes'),
     path('admin-panel/banco-pacientes/<int:pk>/asignar/', views.banco_paciente_asignar_escenarios, name='banco_paciente_asignar_escenarios'),
     path('api/simulacion/estado/', views.api_simulacion_estado, name='api_simulacion_estado'),
+    path('api/alertas/marcar-leidas/', views.api_alertas_marcar_leidas, name='api_alertas_marcar_leidas'),
     path('api/validar-rut/', views.api_validar_rut, name='api_validar_rut'),
     path('api/health/', views.api_health, name='api_health'),
     path('api/health', views.api_health, name='api_health_no_slash'),

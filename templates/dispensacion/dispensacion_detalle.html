@@ -44,11 +44,11 @@
                     <span class="text-muted">({{ imp.lote.ubicacion.nombre }})</span>
                     <div class="mt-1 d-flex flex-wrap align-items-center gap-2">
                         <span class="badge bg-light text-dark border">
-                            Stock lote: {{ imp.stock_anterior }} → <strong class="text-success">{{ imp.stock_posterior }} unid.</strong>
+                            Stock lote: {{ imp.stock_anterior }} → <strong class="text-success">{{ imp.stock_posterior }} {{ imp.medicamento.unidad_medida_plural }}</strong>
                             <span class="text-danger ms-1">(-{{ imp.cantidad_entregada }})</span>
                         </span>
                         <span class="badge {% if imp.en_quiebre %}bg-danger{% else %}bg-secondary bg-opacity-10 text-dark border{% endif %}">
-                            Total fármaco: {{ imp.stock_total_med }} unid.{% if imp.en_quiebre %} · Bajo stock mínimo{% endif %}
+                            Total fármaco: {{ imp.stock_total_med }} {{ imp.medicamento.unidad_medida_plural }}{% if imp.en_quiebre %} · Bajo stock mínimo{% endif %}
                         </span>
                     </div>
                 </div>
@@ -157,7 +157,7 @@
                     <td class="small">{{ d.detalle_receta.posologia }} ({{ d.detalle_receta.dias_tratamiento }} días)</td>
                     <td><code class="fw-bold">{{ d.lote.numero_lote }}</code></td>
                     <td class="small">{{ d.lote.fecha_vencimiento|date:"d/m/Y" }}</td>
-                    <td class="fw-bolder fs-6 text-center">{{ d.cantidad }}</td>
+                    <td class="fw-bolder fs-6 text-center text-nowrap">{{ d.cantidad }} <span class="small fw-normal text-muted">{{ d.detalle_receta.medicamento.unidad_medida_plural }}</span></td>
                     <td>
                         {% if d.fefo_override %}
                         <span class="badge bg-warning text-dark">Cambio de Lote Justificado</span>

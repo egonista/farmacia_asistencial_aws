@@ -15,7 +15,7 @@
     <!-- Google Fonts (Inter + Dancing Script para firmas cursivas) -->
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <!-- CSS Institucional INACAP + CESFAM -->
-    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261127hdr1">
+    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261213sim2">
     <script>
     (function() {
         try {
@@ -106,6 +106,72 @@
                     </a>
                 </div>
                 {% endif %}
+
+                <!-- Campana Compacta de Alertas Activas del Sistema -->
+                <div class="alerts-control-wrap position-relative flex-shrink-0">
+                    <button type="button"
+                            id="alertsTriggerBtn"
+                            class="a11y-trigger-btn position-relative {% if alertas_no_leidas_count %}a11y-active{% endif %}"
+                            aria-label="Alertas del sistema"
+                            title="Alertas del sistema"
+                            aria-expanded="false"
+                            aria-haspopup="true"
+                            aria-controls="alertsMenu">
+                        <i class="bi bi-bell{% if alertas_no_leidas_count %}-fill{% endif %}" aria-hidden="true"></i>
+                        <span id="alertsBadgeCount"
+                              class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger {% if not alertas_no_leidas_count %}d-none{% endif %}"
+                              style="font-size: 0.62rem; padding: 0.18em 0.45em;">
+                            {{ alertas_no_leidas_count }}
+                        </span>
+                    </button>
+                    <div id="alertsMenu"
+                         class="alerts-popover"
+                         role="dialog"
+                         aria-label="Alertas del sistema"
+                         data-mark-url="{% url 'core:api_alertas_marcar_leidas' %}"
+                         hidden>
+                        <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
+                            <span class="fw-bold small text-dark">
+                                <i class="bi bi-bell-fill text-danger me-1" aria-hidden="true"></i>Alertas Activas
+                            </span>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button"
+                                        id="btnMarcarAlertasLeidas"
+                                        class="btn btn-link btn-sm text-decoration-none p-0 small fw-semibold {% if not alertas_no_leidas_count %}d-none{% endif %}">
+                                    Marcar leídas
+                                </button>
+                                <button type="button" class="btn-close" style="font-size: 0.65rem;" id="alertsCloseBtn" aria-label="Cerrar alertas"></button>
+                            </div>
+                        </div>
+                        <div id="alertsListBody" class="d-flex flex-column gap-2" style="max-height: 300px; overflow-y: auto;">
+                            {% for al in alertas_no_leidas %}
+                            <a href="{% if al.tipo == 'quiebre_stock' %}{% url 'farmacia:orden_list' %}{% elif al.tipo == 'lote_vencido' %}{% url 'farmacia:lote_list' %}?alerta=vencido{% elif al.tipo == 'vencimiento_critico' %}{% url 'farmacia:lote_list' %}?alerta=30{% elif al.tipo == 'carro_clinico' %}{% url 'carros_clinicos:carro_list' %}{% else %}{% url 'core:dashboard' %}{% endif %}"
+                               class="text-decoration-none border rounded-2 p-2 bg-light bg-opacity-50 alerts-item-link">
+                                <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                                    <span class="fw-bold text-dark small text-truncate">
+                                        {% if al.tipo == 'quiebre_stock' %}
+                                        <i class="bi bi-exclamation-octagon-fill text-danger me-1"></i>
+                                        {% elif al.tipo == 'lote_vencido' %}
+                                        <i class="bi bi-shield-x text-danger me-1"></i>
+                                        {% elif al.tipo == 'vencimiento_critico' %}
+                                        <i class="bi bi-hourglass-split text-warning me-1"></i>
+                                        {% elif al.tipo == 'carro_clinico' %}
+                                        <i class="bi bi-heart-pulse-fill text-danger me-1"></i>
+                                        {% else %}
+                                        <i class="bi bi-bell-fill text-danger me-1"></i>
+                                        {% endif %}
+                                        {{ al.medicamento }}
+                                    </span>
+                                    <span class="text-muted text-nowrap" style="font-size: 0.68rem;">{{ al.timestamp|date:"d/m H:i" }}</span>
+                                </div>
+                                <div class="text-muted" style="font-size: 0.74rem; line-height: 1.35;">{{ al.mensaje }}</div>
+                            </a>
+                            {% empty %}
+                            <div class="text-center text-muted small py-3">Sin alertas pendientes.</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
 
                 <!-- Botón Compacto de Accesibilidad (a11y) -->
                 <div class="a11y-control-wrap position-relative flex-shrink-0">
@@ -440,7 +506,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <!-- JS personalizado -->
-    <script src="{% static 'js/cesfam.js' %}?v=20261127firma1"></script>
+    <script src="{% static 'js/cesfam.js' %}?v=20261213num1"></script>
     {% if user.is_authenticated %}
     <!-- Notificaciones en tiempo real de cambio de escenario docente -->
     <div id="simulacionLiveContainer"
@@ -789,6 +855,89 @@
 
         const prefs = leerPreferencias();
         aplicarEstado(prefs.font, prefs.contrast);
+    })();
+    </script>
+    <script>
+    /* Control de Campana de Alertas Activas */
+    (function() {
+        const trigger = document.getElementById('alertsTriggerBtn');
+        const menu = document.getElementById('alertsMenu');
+        const closeBtn = document.getElementById('alertsCloseBtn');
+        const markBtn = document.getElementById('btnMarcarAlertasLeidas');
+        const badge = document.getElementById('alertsBadgeCount');
+        const listBody = document.getElementById('alertsListBody');
+        if (!trigger || !menu) return;
+
+        function abrirAlertas() {
+            menu.hidden = false;
+            trigger.setAttribute('aria-expanded', 'true');
+        }
+
+        function cerrarAlertas(devolverFoco) {
+            if (menu.hidden) return;
+            menu.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            if (devolverFoco) trigger.focus();
+        }
+
+        trigger.addEventListener('click', function(ev) {
+            ev.stopPropagation();
+            if (menu.hidden) abrirAlertas();
+            else cerrarAlertas(false);
+        });
+
+        if (closeBtn) {
+            closeBtn.addEventListener('click', function() { cerrarAlertas(true); });
+        }
+
+        document.addEventListener('click', function(ev) {
+            if (!menu.hidden && !menu.contains(ev.target) && !trigger.contains(ev.target)) {
+                cerrarAlertas(false);
+            }
+        });
+
+        document.addEventListener('keydown', function(ev) {
+            if (ev.key === 'Escape' && !menu.hidden) {
+                cerrarAlertas(true);
+            }
+        });
+
+        if (markBtn) {
+            markBtn.addEventListener('click', async function() {
+                const csrfEl = document.querySelector('input[name="csrfmiddlewaretoken"]');
+                const csrf = csrfEl ? csrfEl.value : '';
+                markBtn.disabled = true;
+                try {
+                    const resp = await fetch(menu.dataset.markUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRFToken': csrf
+                        },
+                        body: JSON.stringify({})
+                    });
+                    if (resp.ok) {
+                        if (badge) {
+                            badge.textContent = '0';
+                            badge.classList.add('d-none');
+                        }
+                        trigger.classList.remove('a11y-active');
+                        const icon = trigger.querySelector('i');
+                        if (icon) icon.className = 'bi bi-bell';
+                        markBtn.classList.add('d-none');
+                        if (listBody) {
+                            listBody.innerHTML = '<div class="text-center text-muted small py-3">Sin alertas pendientes.</div>';
+                        }
+                    }
+                } catch (e) {
+                    // Ignorar error transitorio
+                } finally {
+                    markBtn.disabled = false;
+                }
+            });
+        }
     })();
     </script>
     <script>

@@ -126,66 +126,91 @@
             <!-- Panel Condicional de Incidencias Automáticas -->
             <div id="panelIncidenciasAutomaticas" class="mb-3 {% if modalidad_val != 'INCIDENCIAS' %}d-none{% endif %}">
                 <div class="row g-3 p-3 rounded border bg-light bg-opacity-50">
-                    <div class="col-md-6">
-                        <div class="border rounded bg-white p-3 h-100">
-                            <div class="form-check">
+                    <!-- 1. Quiebre de stock (multimedicamento) -->
+                    <div class="col-lg-4">
+                        <div class="border rounded bg-white p-3 h-100 d-flex flex-column">
+                            <div class="form-check mb-2">
                                 <input class="form-check-input"
                                        type="checkbox"
                                        id="id_simular_quiebre"
                                        name="simular_quiebre"
                                        {% if simular_quiebre_val %}checked{% endif %}>
                                 <label class="form-check-label fw-semibold" for="id_simular_quiebre">
-                                    <i class="bi bi-exclamation-octagon text-danger me-1"></i>Simular quiebre de stock
+                                    <i class="bi bi-exclamation-octagon text-danger me-1"></i>Quiebre de stock
                                 </label>
                             </div>
-                            <p class="text-muted small mt-1 mb-2">
-                                Reduce el stock en vitrina del fármaco elegido bajo el mínimo ministerial al activar el escenario.
-                            </p>
-                            <select name="medicamento_quiebre"
-                                    id="id_medicamento_quiebre"
-                                    class="form-select form-select-sm"
+                            <select id="selAgregarQuiebre"
+                                    class="form-select form-select-sm mb-2"
                                     {% if not simular_quiebre_val %}disabled{% endif %}>
-                                <option value="">-- Seleccionar fármaco del arsenal --</option>
+                                <option value="">+ Agregar fármaco...</option>
                                 {% for med in medicamentos_arsenal %}
-                                <option value="{{ med.pk }}" {% if medicamento_quiebre_id == med.pk %}selected{% endif %}>
+                                <option value="{{ med.pk }}">
                                     {{ med.nombre_generico }} {{ med.concentracion }} (Mín: {{ med.stock_minimo }})
                                 </option>
                                 {% endfor %}
                             </select>
+                            <div id="chipsQuiebre" class="d-flex flex-wrap gap-1 mt-auto"></div>
                         </div>
                     </div>
-                    <div class="col-md-3">
-                        <div class="border rounded bg-white p-3 h-100">
-                            <div class="form-check">
+
+                    <!-- 2. Alerta FEFO / Lote crítico y vencido -->
+                    <div class="col-lg-4">
+                        <div class="border rounded bg-white p-3 h-100 d-flex flex-column">
+                            <div class="form-check mb-2">
                                 <input class="form-check-input"
                                        type="checkbox"
                                        id="id_simular_alerta_fefo"
                                        name="simular_alerta_fefo"
                                        {% if simular_alerta_fefo_val %}checked{% endif %}>
                                 <label class="form-check-label fw-semibold" for="id_simular_alerta_fefo">
-                                    <i class="bi bi-hourglass-split text-warning me-1"></i>Simular alerta FEFO / lote crítico
+                                    <i class="bi bi-hourglass-split text-warning me-1"></i>Alerta FEFO / vencido
                                 </label>
                             </div>
-                            <p class="text-muted small mt-1 mb-0">
-                                Genera un lote próximo a vencer (12 días) en vitrina para evaluar FEFO y cuarentena por Q.F.
-                            </p>
+                            <select id="selAgregarFefo"
+                                    class="form-select form-select-sm mb-2"
+                                    {% if not simular_alerta_fefo_val %}disabled{% endif %}>
+                                <option value="">Automático (o agregar fármaco)...</option>
+                                {% for med in medicamentos_arsenal %}
+                                <option value="{{ med.pk }}">
+                                    {{ med.nombre_generico }} {{ med.concentracion }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <div id="chipsFefo" class="d-flex flex-wrap gap-1 mt-auto"></div>
                         </div>
                     </div>
-                    <div class="col-md-3">
-                        <div class="border rounded bg-white p-3 h-100">
-                            <div class="form-check">
+
+                    <!-- 3. Consumo en Carro Clínico -->
+                    <div class="col-lg-4">
+                        <div class="border rounded bg-white p-3 h-100 d-flex flex-column">
+                            <div class="form-check mb-2">
                                 <input class="form-check-input"
                                        type="checkbox"
                                        id="id_simular_consumo_carro"
                                        name="simular_consumo_carro"
                                        {% if simular_consumo_carro_val %}checked{% endif %}>
                                 <label class="form-check-label fw-semibold" for="id_simular_consumo_carro">
-                                    <i class="bi bi-heart-pulse text-danger me-1"></i>Simular consumo en Carro de Paro
+                                    <i class="bi bi-heart-pulse text-danger me-1"></i>Consumo en Carro Clínico
                                 </label>
                             </div>
-                            <p class="text-muted small mt-1 mb-0">
-                                Registra un faltante de emergencia en el Carro de Paro para evaluar reposición y sellado.
-                            </p>
+                            <select name="carro_incidencia"
+                                    id="id_carro_incidencia"
+                                    class="form-select form-select-sm mb-2"
+                                    {% if not simular_consumo_carro_val %}disabled{% endif %}>
+                                <option value="">Automático (Carro de Paro)</option>
+                                {% for c in carros_clinicos_activos %}
+                                <option value="{{ c.pk }}" {% if carro_incidencia_id == c.pk %}selected{% endif %}>
+                                    {{ c.nombre }} ({{ c.get_tipo_display }})
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <select name="carro_item_incidencia"
+                                    id="id_carro_item_incidencia"
+                                    class="form-select form-select-sm mt-auto"
+                                    data-initial-item="{{ carro_item_incidencia_id|default:'' }}"
+                                    {% if not simular_consumo_carro_val %}disabled{% endif %}>
+                                <option value="">Ítem automático</option>
+                            </select>
                         </div>
                     </div>
                 </div>
@@ -491,21 +516,24 @@
                             <label class="form-label small fw-semibold">Diagnóstico <span class="text-danger">*</span></label>
                             <input type="text" name="diagnostico" class="form-control form-control-sm" placeholder="Ej: Hipertensión Arterial / Crisis de ansiedad" required>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-5">
                             <label class="form-label small fw-semibold">Medicamento del Arsenal <span class="text-danger">*</span></label>
-                            <select name="medicamento_id" class="form-select form-select-sm" required>
+                            <select name="medicamento_id" id="inline_rec_med" class="form-select form-select-sm" required>
                                 {% for med in medicamentos_arsenal %}
-                                <option value="{{ med.pk }}">
-                                    {{ med.nombre_generico }} {{ med.concentracion }}{% if med.es_controlado %} [CONTROLADO]{% endif %}
+                                <option value="{{ med.pk }}" data-unidad-plural="{{ med.unidad_medida_plural }}">
+                                    {{ med.nombre_generico }} {{ med.concentracion }} ({{ med.unidad_medida_plural }}){% if med.es_controlado %} [CONTROLADO]{% endif %}
                                 </option>
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-md-4">
                             <label class="form-label small fw-semibold">Cantidad <span class="text-danger">*</span></label>
-                            <input type="number" name="cantidad" class="form-control form-control-sm" value="30" min="1" max="180" required>
+                            <div class="input-group input-group-sm">
+                                <input type="number" name="cantidad" class="form-control" value="30" min="1" max="180" required>
+                                <span class="input-group-text bg-light fw-semibold" id="lblInlineRecUnidad">Comprimidos</span>
+                            </div>
                         </div>
-                        <div class="col-md-4 d-flex align-items-end">
+                        <div class="col-md-3 d-flex align-items-end">
                             <div class="form-check mb-1">
                                 <input type="checkbox" name="simular_vencida" id="inline_rec_vencida" class="form-check-input">
                                 <label class="form-check-label small fw-semibold text-danger" for="inline_rec_vencida">
@@ -861,49 +889,61 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function refrescarSelectPacientesReceta() {
         const select = document.getElementById('inline_rec_paciente');
+        const btnGuardar = document.getElementById('btnGuardarRecetaInline');
         if (!select) return;
         const prevVal = select.value;
         select.innerHTML = '';
 
         const enTaller = [];
-        const enArchivo = [];
         pacientesOrder.forEach(function(pid) {
+            if (!selectedPacientes.has(pid)) return;
             const p = pacientesMap.get(pid);
             if (!p) return;
-            const item = { id: String(p.id), text: p.nombre_completo + ' (' + p.rut + ')' };
-            if (selectedPacientes.has(pid)) enTaller.push(item);
-            else enArchivo.push(item);
+            enTaller.push({ id: String(p.id), text: p.nombre_completo + ' (' + p.rut + ')' });
         });
 
         if (enTaller.length > 0) {
-            const grp = document.createElement('optgroup');
-            grp.label = 'Pacientes de este taller';
             enTaller.forEach(function(p) {
                 const o = document.createElement('option');
                 o.value = p.id;
                 o.textContent = p.text;
-                grp.appendChild(o);
+                select.appendChild(o);
             });
-            select.appendChild(grp);
-        }
-        if (enArchivo.length > 0) {
-            const grp = document.createElement('optgroup');
-            grp.label = 'Otros pacientes del Archivo General';
-            enArchivo.forEach(function(p) {
-                const o = document.createElement('option');
-                o.value = p.id;
-                o.textContent = p.text;
-                grp.appendChild(o);
-            });
-            select.appendChild(grp);
-        }
+            select.disabled = false;
+            if (btnGuardar) btnGuardar.disabled = false;
 
-        if (prevVal && select.querySelector('option[value="' + prevVal + '"]')) {
-            select.value = prevVal;
-        } else if (enTaller.length > 0) {
-            select.value = enTaller[0].id;
+            if (prevVal && select.querySelector('option[value="' + prevVal + '"]')) {
+                select.value = prevVal;
+            } else {
+                select.value = enTaller[0].id;
+            }
+        } else {
+            const optVacio = document.createElement('option');
+            optVacio.value = '';
+            optVacio.textContent = '-- Primero agregue pacientes a este taller --';
+            select.appendChild(optVacio);
+            select.disabled = true;
+            if (btnGuardar) btnGuardar.disabled = true;
         }
     }
+
+    // Catálogo de medicamentos y carros para incidencias automáticas
+    const medsArsenalMap = new Map();
+    {% for med in medicamentos_arsenal %}
+    medsArsenalMap.set({{ med.pk }}, "{{ med.nombre_generico|escapejs }} {{ med.concentracion|escapejs }}");
+    {% endfor %}
+
+    const carrosItemsMap = new Map();
+    {% for c in carros_clinicos_activos %}
+    carrosItemsMap.set("{{ c.pk }}", [
+        {% for it in c.items_disponibles %}
+        { id: "{{ it.pk }}", label: "{{ it.medicamento.nombre_generico|escapejs }} {{ it.medicamento.concentracion|escapejs }} ({{ it.cantidad_actual }}/{{ it.cantidad_requerida }})" },
+        {% endfor %}
+    ]);
+    {% endfor %}
+
+    const selectedQuiebreIds = [{% for mid in medicamentos_quiebre_ids %}{{ mid }},{% endfor %}];
+    const selectedFefoIds = [{% for mid in medicamentos_fefo_ids %}{{ mid }},{% endfor %}];
 
     // Modalidad toggle
     function actualizarModalidadUI() {
@@ -920,13 +960,127 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     actualizarModalidadUI();
 
-    const chkQuiebre = document.getElementById('id_simular_quiebre');
-    const selMedQuiebre = document.getElementById('id_medicamento_quiebre');
-    if (chkQuiebre && selMedQuiebre) {
-        chkQuiebre.addEventListener('change', function() {
-            selMedQuiebre.disabled = !this.checked;
-            selMedQuiebre.required = this.checked;
+    function inicializarSelectorChips(cfg) {
+        const chk = document.getElementById(cfg.chkId);
+        const sel = document.getElementById(cfg.selId);
+        const cont = document.getElementById(cfg.chipsId);
+        const lista = cfg.lista;
+        if (!chk || !sel || !cont) return;
+
+        function renderChips() {
+            const activo = chk.checked;
+            sel.disabled = !activo;
+            cont.innerHTML = '';
+
+            // Ocultar del dropdown los fármacos ya seleccionados
+            Array.from(sel.options).forEach(function(opt) {
+                if (!opt.value) return;
+                opt.hidden = lista.includes(Number(opt.value));
+            });
+
+            lista.forEach(function(mid) {
+                const label = medsArsenalMap.get(mid);
+                if (!label) return;
+
+                const chip = document.createElement('span');
+                chip.className = 'badge rounded-pill d-inline-flex align-items-center gap-1 py-1 px-2 ' + cfg.badgeClass + (activo ? '' : ' opacity-50');
+                chip.style.fontSize = '0.73rem';
+
+                const txt = document.createElement('span');
+                txt.textContent = label;
+                chip.appendChild(txt);
+
+                const btnX = document.createElement('button');
+                btnX.type = 'button';
+                btnX.className = 'btn-close ' + (cfg.closeClass || '');
+                btnX.style.fontSize = '0.52rem';
+                btnX.disabled = !activo;
+                btnX.setAttribute('aria-label', 'Quitar ' + label);
+                btnX.addEventListener('click', function() {
+                    const idx = lista.indexOf(mid);
+                    if (idx !== -1) lista.splice(idx, 1);
+                    renderChips();
+                });
+                chip.appendChild(btnX);
+
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = cfg.inputName;
+                hidden.value = String(mid);
+                hidden.disabled = !activo;
+                chip.appendChild(hidden);
+
+                cont.appendChild(chip);
+            });
+        }
+
+        sel.addEventListener('change', function() {
+            const val = Number(this.value);
+            if (val > 0 && !lista.includes(val)) {
+                lista.push(val);
+                renderChips();
+            }
+            this.value = '';
         });
+
+        chk.addEventListener('change', renderChips);
+        renderChips();
+    }
+
+    inicializarSelectorChips({
+        chkId: 'id_simular_quiebre',
+        selId: 'selAgregarQuiebre',
+        chipsId: 'chipsQuiebre',
+        inputName: 'medicamentos_quiebre',
+        lista: selectedQuiebreIds,
+        badgeClass: 'bg-danger bg-opacity-10 text-danger border border-danger-subtle',
+    });
+
+    inicializarSelectorChips({
+        chkId: 'id_simular_alerta_fefo',
+        selId: 'selAgregarFefo',
+        chipsId: 'chipsFefo',
+        inputName: 'medicamentos_fefo',
+        lista: selectedFefoIds,
+        badgeClass: 'bg-warning bg-opacity-25 text-dark border border-warning',
+    });
+
+    // Selector en cascada: Carro Clínico -> Ítem del carro
+    const chkCarro = document.getElementById('id_simular_consumo_carro');
+    const selCarro = document.getElementById('id_carro_incidencia');
+    const selCarroItem = document.getElementById('id_carro_item_incidencia');
+    if (chkCarro && selCarro && selCarroItem) {
+        let initialItemId = selCarroItem.dataset.initialItem || '';
+
+        function renderCarroSelects() {
+            const activo = chkCarro.checked;
+            selCarro.disabled = !activo;
+            const carroVal = selCarro.value;
+            const items = carroVal ? (carrosItemsMap.get(carroVal) || []) : [];
+
+            const prevSelected = initialItemId || selCarroItem.value;
+            initialItemId = '';
+            selCarroItem.innerHTML = '';
+
+            const optAuto = document.createElement('option');
+            optAuto.value = '';
+            optAuto.textContent = carroVal ? 'Ítem automático' : 'Ítem automático';
+            selCarroItem.appendChild(optAuto);
+
+            items.forEach(function(it) {
+                const o = document.createElement('option');
+                o.value = it.id;
+                o.textContent = it.label;
+                if (it.id === prevSelected) o.selected = true;
+                selCarroItem.appendChild(o);
+            });
+
+            selCarroItem.disabled = !activo || !carroVal || items.length === 0;
+        }
+
+        chkCarro.addEventListener('change', renderCarroSelects);
+        selCarro.addEventListener('change', renderCarroSelects);
+        renderCarroSelects();
     }
 
     // Eventos modales Importar del Archivo
@@ -975,7 +1129,19 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Modal + Nueva Receta
     const modalRecInline = document.getElementById('modalNuevaRecetaInline');
-    modalRecInline.addEventListener('show.bs.modal', refrescarSelectPacientesReceta);
+    const selInlineRecMed = document.getElementById('inline_rec_med');
+    const lblInlineRecUnidad = document.getElementById('lblInlineRecUnidad');
+    function syncInlineRecUnidad() {
+        if (!selInlineRecMed || !lblInlineRecUnidad) return;
+        const opt = selInlineRecMed.options[selInlineRecMed.selectedIndex];
+        lblInlineRecUnidad.textContent = (opt && opt.dataset && opt.dataset.unidadPlural) || 'Unidades';
+    }
+    if (selInlineRecMed) selInlineRecMed.addEventListener('change', syncInlineRecUnidad);
+    modalRecInline.addEventListener('show.bs.modal', function() {
+        refrescarSelectPacientesReceta();
+        syncInlineRecUnidad();
+    });
+    syncInlineRecUnidad();
 
     // AJAX: + Nuevo Paciente
     const formPacInline = document.getElementById('formNuevoPacienteInline');

@@ -5,7 +5,7 @@
 <div class="page-header">
     <div class="page-title-group">
         <h1 class="page-title"><i class="bi bi-easel2-fill"></i>Escenarios de Simulación</h1>
-        <p class="page-subtitle">Agrupa pacientes y recetas en evaluaciones o talleres docentes sin alterar el inventario, los lotes ni los carros clínicos</p>
+        <p class="page-subtitle">Configura talleres docentes, casos clínicos e incidencias operacionales por evaluación</p>
     </div>
     <div class="page-actions">
         <a href="{% url 'core:escenario_crear' %}" class="btn btn-cesfam">
@@ -106,17 +106,17 @@
                     {% endif %}
                     {% if esc.modalidad == 'INCIDENCIAS' and esc.simular_quiebre %}
                     <span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle px-2 py-1">
-                        <i class="bi bi-exclamation-octagon me-1"></i>Quiebre{% if esc.medicamento_quiebre %}: {{ esc.medicamento_quiebre.nombre_generico }}{% endif %}
+                        <i class="bi bi-exclamation-octagon me-1"></i>Quiebre{% if esc.resumen_quiebre_nombres %}: {{ esc.resumen_quiebre_nombres }}{% elif esc.medicamento_quiebre %}: {{ esc.medicamento_quiebre.nombre_generico }}{% endif %}
                     </span>
                     {% endif %}
                     {% if esc.modalidad == 'INCIDENCIAS' and esc.simular_alerta_fefo %}
                     <span class="badge bg-warning bg-opacity-25 text-dark border border-warning px-2 py-1">
-                        <i class="bi bi-hourglass-split me-1"></i>Alerta FEFO (12d)
+                        <i class="bi bi-hourglass-split me-1"></i>FEFO{% if esc.resumen_fefo_nombres %}: {{ esc.resumen_fefo_nombres }}{% else %} (12d){% endif %}
                     </span>
                     {% endif %}
                     {% if esc.modalidad == 'INCIDENCIAS' and esc.simular_consumo_carro %}
                     <span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle px-2 py-1">
-                        <i class="bi bi-heart-pulse me-1"></i>Consumo Carro de Paro
+                        <i class="bi bi-heart-pulse me-1"></i>{% if esc.resumen_carro_nombre %}{{ esc.resumen_carro_nombre }}{% else %}Carro de Paro{% endif %}
                     </span>
                     {% endif %}
                 </div>
@@ -283,19 +283,22 @@
                                 <label class="form-check-label small fw-semibold" for="chkInyectarCronico">Paciente Crónico</label>
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-5">
                             <label class="form-label small fw-semibold">Medicamento a Prescribir <span class="text-danger">*</span></label>
-                            <select name="medicamento_id" class="form-select form-select-sm" required>
+                            <select name="medicamento_id" id="selInyectarMed" class="form-select form-select-sm" required>
                                 {% for med in medicamentos_activos %}
-                                <option value="{{ med.pk }}">
-                                    {{ med.nombre_generico }} {{ med.concentracion }}{% if med.es_controlado %} [CONTROLADO]{% endif %}
+                                <option value="{{ med.pk }}" data-unidad-plural="{{ med.unidad_medida_plural }}">
+                                    {{ med.nombre_generico }} {{ med.concentracion }} ({{ med.unidad_medida_plural }}){% if med.es_controlado %} [CONTROLADO]{% endif %}
                                 </option>
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="form-label small fw-semibold">Cantidad</label>
-                            <input type="number" name="cantidad" class="form-control form-control-sm" value="30" min="1" max="180" required>
+                            <div class="input-group input-group-sm">
+                                <input type="number" name="cantidad" class="form-control" value="30" min="1" max="180" required>
+                                <span class="input-group-text bg-light fw-semibold" id="lblInyectarUnidad">Comprimidos</span>
+                            </div>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-semibold">Tipo de Receta</label>
@@ -381,6 +384,17 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('inyectarEscenarioNombre').textContent = this.dataset.nombre;
         });
     });
+
+    const selInyMed = document.getElementById('selInyectarMed');
+    const lblInyUni = document.getElementById('lblInyectarUnidad');
+    if (selInyMed && lblInyUni) {
+        function syncInyUnidad() {
+            const opt = selInyMed.options[selInyMed.selectedIndex];
+            lblInyUni.textContent = (opt && opt.dataset && opt.dataset.unidadPlural) || 'Unidades';
+        }
+        selInyMed.addEventListener('change', syncInyUnidad);
+        syncInyUnidad();
+    }
 });
 </script>
 {% endblock %}

@@ -404,9 +404,6 @@ def patologia_list(request):
             codigo = (request.POST.get('codigo') or '').strip().upper()[:10]
             nombre = (request.POST.get('nombre') or '').strip()[:200]
             descripcion = (request.POST.get('descripcion') or '').strip()
-            med_inicial_id = (request.POST.get('medicamento_inicial_id') or '').strip()
-            cant_inicial = _parse_entero_positivo(request.POST.get('cantidad_por_cuota_inicial'), maximo=5000)
-            cuotas_inicial = _parse_entero_positivo(request.POST.get('cuotas_autorizadas_inicial') or '12', maximo=60)
 
             if not codigo or not nombre:
                 messages.error(request, 'El código GES y el nombre de la patología son obligatorios.')
@@ -415,48 +412,72 @@ def patologia_list(request):
                 messages.error(request, f'Ya existe una patología GES registrada con el código "{codigo}".')
                 return redirect('ges:patologia_list')
 
-            med_inicial = None
-            if med_inicial_id:
-                if not med_inicial_id.isdigit():
-                    messages.error(request, 'El medicamento seleccionado para la canasta inicial no es válido.')
+            med_ids_raw = request.POST.getlist('medicamento_inicial_id')
+            cants_raw = request.POST.getlist('cantidad_por_cuota_inicial')
+            cuotas_raw = request.POST.getlist('cuotas_autorizadas_inicial')
+
+            items_canasta = []
+            meds_vistos = set()
+            for idx, med_raw in enumerate(med_ids_raw):
+                med_str = (med_raw or '').strip()
+                if not med_str:
+                    continue
+                if not med_str.isdigit():
+                    messages.error(request, 'Uno de los medicamentos seleccionados para la canasta inicial no es válido.')
                     return redirect('ges:patologia_list')
-                med_inicial = Medicamento.objects.filter(pk=int(med_inicial_id), activo=True).first()
-                if not med_inicial:
-                    messages.error(request, 'El medicamento seleccionado para la canasta inicial no existe.')
+                med_pk = int(med_str)
+                if med_pk in meds_vistos:
+                    messages.error(request, 'No puede repetir el mismo medicamento dos veces en la canasta inicial.')
                     return redirect('ges:patologia_list')
-                if not cant_inicial or not cuotas_inicial:
+                med_obj = Medicamento.objects.filter(pk=med_pk, activo=True).first()
+                if not med_obj:
+                    messages.error(request, 'Uno de los medicamentos seleccionados para la canasta inicial no existe.')
+                    return redirect('ges:patologia_list')
+                cant_str = cants_raw[idx] if idx < len(cants_raw) else ''
+                cuota_str = cuotas_raw[idx] if idx < len(cuotas_raw) else '12'
+                cant_val = _parse_entero_positivo(cant_str, maximo=5000)
+                cuota_val = _parse_entero_positivo(cuota_str or '12', maximo=60)
+                if not cant_val or not cuota_val:
                     messages.error(
                         request,
-                        'Para agregar un medicamento a la canasta inicial debe indicar unidades por cuota (> 0) y cuotas anuales (1 a 60).',
+                        f'Para {med_obj.nombre_generico} debe indicar cantidad por cuota (> 0) y cuotas anuales (1 a 60).',
                     )
                     return redirect('ges:patologia_list')
+                meds_vistos.add(med_pk)
+                items_canasta.append((med_obj, cant_val, cuota_val))
 
-            pat = PatologiaGES.objects.create(
-                codigo=codigo,
-                nombre=nombre,
-                descripcion=descripcion,
-                activa=True,
-            )
-            canasta_creada_txt = ''
-            if med_inicial:
-                CanastaGES.objects.create(
-                    patologia=pat,
-                    medicamento=med_inicial,
-                    cantidad_por_cuota=cant_inicial,
-                    cuotas_autorizadas=cuotas_inicial,
+            from django.db import transaction
+            with transaction.atomic():
+                pat = PatologiaGES.objects.create(
+                    codigo=codigo,
+                    nombre=nombre,
+                    descripcion=descripcion,
+                    activa=True,
                 )
-                canasta_creada_txt = f' con canasta inicial ({med_inicial.nombre_generico}: {cant_inicial} unid. × {cuotas_inicial} cuotas)'
+                resumen_canasta = []
+                for med_obj, cant_val, cuota_val in items_canasta:
+                    CanastaGES.objects.create(
+                        patologia=pat,
+                        medicamento=med_obj,
+                        cantidad_por_cuota=cant_val,
+                        cuotas_autorizadas=cuota_val,
+                    )
+                    resumen_canasta.append(
+                        f'{med_obj.nombre_generico}: {cant_val} {med_obj.unidad_medida_plural} × {cuota_val} cuotas'
+                    )
 
-            registrar_auditoria(
-                request.user,
-                'Creación de Patología GES/AUGE',
-                f'[{pat.codigo}] {pat.nombre}',
-                valores_nuevos={
-                    'codigo': pat.codigo,
-                    'nombre': pat.nombre,
-                    'medicamento': med_inicial.nombre_generico if med_inicial else 'Sin canasta inicial',
-                },
-            )
+                registrar_auditoria(
+                    request.user,
+                    'Creación de Patología GES/AUGE',
+                    f'[{pat.codigo}] {pat.nombre}',
+                    valores_nuevos={
+                        'codigo': pat.codigo,
+                        'nombre': pat.nombre,
+                        'medicamentos': [m.nombre_generico for m, _, _ in items_canasta] or ['Sin canasta inicial'],
+                    },
+                )
+
+            canasta_creada_txt = f' con {len(resumen_canasta)} fármaco(s) en canasta ({"; ".join(resumen_canasta)})' if resumen_canasta else ''
             messages.success(request, f'Patología [{pat.codigo}] {pat.nombre} creada correctamente{canasta_creada_txt}.')
             return redirect('ges:patologia_list')
 

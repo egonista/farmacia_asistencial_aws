@@ -23,16 +23,20 @@
                             {% for l in lotes %}
                             <option value="{{ l.pk }}"
                                     data-stock="{{ l.cantidad_actual }}"
+                                    data-unidad="{{ l.medicamento.unidad_medida_plural }}"
                                     data-ubicacion-tipo="{{ l.ubicacion.tipo }}"
                                     {% if selected_lote_id == l.pk|stringformat:"s" %}selected{% endif %}>
-                                {{ l.medicamento.nombre_generico }} {{ l.medicamento.concentracion }} - Lote {{ l.numero_lote }} ({{ l.ubicacion.nombre }}, Stock: {{ l.cantidad_actual }}, Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }})
+                                {{ l.medicamento.nombre_generico }} {{ l.medicamento.concentracion }} - Lote {{ l.numero_lote }} ({{ l.ubicacion.nombre }}, Stock: {{ l.cantidad_actual }} {{ l.medicamento.unidad_medida_plural }}, Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }})
                             </option>
                             {% endfor %}
                         </select>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label fw-bold">Cantidad <span class="text-danger">*</span></label>
-                        <input type="number" name="cantidad" id="id_cantidad_traspaso" class="form-control" min="1" required>
+                        <div class="input-group">
+                            <input type="number" name="cantidad" id="id_cantidad_traspaso" class="form-control" min="1" required>
+                            <span class="input-group-text bg-light fw-semibold small" id="lblUnidadTraspaso">Unidades</span>
+                        </div>
                         <div class="form-text" id="ayudaStockTraspaso"></div>
                     </div>
                     <div class="col-md-3">
@@ -63,15 +67,22 @@
     const cantInput = document.getElementById('id_cantidad_traspaso');
     const destSelect = document.getElementById('id_destino_traspaso');
     const ayuda = document.getElementById('ayudaStockTraspaso');
+    const lblUnidad = document.getElementById('lblUnidadTraspaso');
 
     function sincronizarLote(sugerirDestino) {
         const opt = loteSelect.options[loteSelect.selectedIndex];
         if (!opt) return;
         const stock = parseInt(opt.dataset.stock || '0', 10);
+        const unidad = opt.dataset.unidad || 'Unidades';
         const tipoOrigen = opt.dataset.ubicacionTipo;
+        if (lblUnidad) lblUnidad.textContent = unidad;
         if (stock > 0) {
-            cantInput.max = stock;
-            ayuda.textContent = `Disponible en el lote: ${stock} unid.`;
+            cantInput.min = '1';
+            cantInput.max = String(stock);
+            if (cantInput.value && parseInt(cantInput.value, 10) > stock) {
+                cantInput.value = String(stock);
+            }
+            ayuda.textContent = `Disponible en el lote: ${stock} ${unidad}`;
         } else {
             cantInput.removeAttribute('max');
             ayuda.textContent = '';

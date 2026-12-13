@@ -33,8 +33,20 @@ def global_context(request):
             context['mostrar_cambio_rapido'] = modo_sim
         except Exception:
             context['mostrar_cambio_rapido'] = modo_sim
+        try:
+            from core.models import AlertaSistema
+            qs_alertas = AlertaSistema.objects.filter(leida=False)
+            if getattr(request.user, 'rol', None) == 'clinico':
+                qs_alertas = qs_alertas.filter(tipo='carro_clinico')
+            context['alertas_no_leidas_count'] = qs_alertas.count()
+            context['alertas_no_leidas'] = list(qs_alertas[:8])
+        except Exception:
+            context['alertas_no_leidas_count'] = 0
+            context['alertas_no_leidas'] = []
     else:
         context['escenario_activo'] = None
         context['escenario_version'] = 'none'
         context['mostrar_cambio_rapido'] = False
+        context['alertas_no_leidas_count'] = 0
+        context['alertas_no_leidas'] = []
     return context

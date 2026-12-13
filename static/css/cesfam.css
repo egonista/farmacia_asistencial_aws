@@ -1255,9 +1255,10 @@ html.high-contrast .audit-detail-section-title {
         height: 32px;
         font-size: 0.84rem;
     }
-    .a11y-popover {
+    .a11y-popover,
+    .alerts-popover {
         right: -40px;
-        width: min(255px, calc(100vw - 1.5rem));
+        width: min(310px, calc(100vw - 1.5rem));
     }
     .app-main-content {
         padding: 16px 12px 24px 12px;
@@ -1454,6 +1455,37 @@ html.high-contrast .firma-cursiva-auto {
     z-index: 1080;
 }
 
+.alerts-popover {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 8px);
+    width: 340px;
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+    padding: 0.9rem 1rem;
+    z-index: 1080;
+}
+
+.alerts-item-link {
+    display: block;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.alerts-item-link:hover {
+    border-color: var(--inacap-red) !important;
+    background-color: #FFFFFF !important;
+}
+
+/* Mantener visibles y clicables los botones nativos subir/bajar en inputs numéricos */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    opacity: 1 !important;
+    height: auto;
+    cursor: pointer;
+}
+
 /* Escalado de texto accesible (sobreescribe la calibración base, sin alterar impresión) */
 html.font-sm {
     font-size: 12.5px !important;
@@ -1501,6 +1533,7 @@ html.high-contrast .sidebar-toggle-btn {
 
 html.high-contrast .card,
 html.high-contrast .a11y-popover,
+html.high-contrast .alerts-popover,
 html.high-contrast .modal-content {
     background-color: #FFFFFF !important;
     border: 2px solid #0F172A !important;

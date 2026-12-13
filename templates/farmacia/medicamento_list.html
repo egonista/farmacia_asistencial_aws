@@ -73,10 +73,10 @@
                     </td>
                     <td><span class="badge bg-secondary badge-wrap">{{ m.categoria.nombre }}</span></td>
                     <td class="whitespace-nowrap text-nowrap">
-                        <div class="fw-bold fs-6 lh-sm">{{ m.stock_total }}</div>
+                        <div class="fw-bold fs-6 lh-sm">{{ m.stock_total }} <span class="fw-normal small text-muted">{{ m.unidad_medida_plural }}</span></div>
                         <div class="text-muted" style="font-size: 0.72rem;">Vit.: {{ m.stock_vitrina }} · Bod.: {{ m.stock_bodega }}</div>
                     </td>
-                    <td class="text-muted small text-nowrap">{{ m.stock_minimo }}</td>
+                    <td class="text-muted small text-nowrap">{{ m.stock_minimo }} {{ m.unidad_medida_plural }}</td>
                     <td class="whitespace-nowrap text-nowrap">
                         {% if m.en_quiebre %}
                         <span class="badge bg-danger"><i class="bi bi-exclamation-triangle me-1"></i>QUIEBRE</span>
@@ -153,8 +153,8 @@
                             <input type="text" name="concentracion" class="form-control" placeholder="Ej: 500 mg" required>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-semibold">Unidad de Medida</label>
-                            <select name="unidad_medida" class="form-select">
+                            <label class="form-label fw-semibold">Unidad de Medida <span class="text-danger">*</span></label>
+                            <select name="unidad_medida" id="nuevo_med_unidad_medida" class="form-select" required>
                                 {% for val, label in unidades_medida %}
                                 <option value="{{ val }}">{{ label }}</option>
                                 {% endfor %}
@@ -215,9 +215,12 @@
                                 <label class="form-label small fw-semibold mb-1">Fecha de Vencimiento <span class="text-danger">*</span></label>
                                 <input type="date" name="fecha_vencimiento" class="form-control form-control-sm campo-lote-inicial" value="{{ venc_default_iso }}">
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <label class="form-label small fw-semibold mb-1">Cantidad Inicial <span class="text-danger">*</span></label>
-                                <input type="number" name="cantidad_inicial" class="form-control form-control-sm campo-lote-inicial" min="1" placeholder="Ej: 200">
+                                <div class="input-group input-group-sm">
+                                    <input type="number" name="cantidad_inicial" class="form-control campo-lote-inicial" min="1" placeholder="Ej: 200">
+                                    <span class="input-group-text bg-white fw-semibold" id="lblNuevoLoteUnidad">Comprimidos</span>
+                                </div>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label small fw-semibold mb-1">Ubicación <span class="text-danger">*</span></label>
@@ -227,7 +230,7 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="col-md-5">
+                            <div class="col-md-4">
                                 <label class="form-label small fw-semibold mb-1">Motivo / Guía <span class="text-danger">*</span></label>
                                 <input type="text" name="motivo_lote" class="form-control form-control-sm campo-lote-inicial"
                                        value="Ingreso inicial al Arsenal / Remesa CENABAST">
@@ -357,6 +360,21 @@ function cargarEdicionMedicamento(id, codigo, nombreGenerico, nombreComercial, c
     if (chkLote) {
         chkLote.addEventListener('change', sincronizarPanelLote);
         sincronizarPanelLote();
+    }
+
+    const selUniNuevo = document.getElementById('nuevo_med_unidad_medida');
+    const lblUniLote = document.getElementById('lblNuevoLoteUnidad');
+    const mapaPlural = {
+        comp: 'Comprimidos', cap: 'Cápsulas', amp: 'Ampollas',
+        frasco: 'Frascos', sobre: 'Sobres', tubo: 'Tubos',
+        inhalador: 'Inhaladores', ml: 'ml', mg: 'mg', unidad: 'Unidades'
+    };
+    if (selUniNuevo && lblUniLote) {
+        function syncUniNuevo() {
+            lblUniLote.textContent = mapaPlural[selUniNuevo.value] || 'Unidades';
+        }
+        selUniNuevo.addEventListener('change', syncUniNuevo);
+        syncUniNuevo();
     }
 })();
 </script>

@@ -989,8 +989,8 @@ class PruebasIntegralesCESFAM(TestCase):
         html_ficha_tec = self.client.get(url_ficha).content.decode()
         self.assertIn('Ajustes manuales de stock/vencimiento reservados a Dirección Técnica (Q.F.)', html_ficha_tec)
         self.assertNotIn('Puede ajustar manualmente el stock o vencimiento de cualquier lote', html_ficha_tec)
-        self.assertIn('Vitrina: <strong>200 unid.</strong>', html_ficha_tec)
-        self.assertIn('Bodega: <strong>300 unid.</strong>', html_ficha_tec)
+        self.assertIn('Vitrina: <strong>200 Comprimidos</strong>', html_ficha_tec)
+        self.assertIn('Bodega: <strong>300 Comprimidos</strong>', html_ficha_tec)
         self.assertIn(f'{url_lote_crear}?medicamento={self.medicamento.pk}', html_ficha_tec)
         self.assertIn('Sugerir Pedido CENABAST', html_ficha_tec)
 
@@ -3603,7 +3603,7 @@ class PruebasIntegralesCESFAM(TestCase):
         html_comp = resp_disp.content.decode('utf-8')
         self.assertIn('Impacto en Inventario y Kardex', html_comp)
         self.assertIn('200 →', html_comp)
-        self.assertIn('180 unid.', html_comp)
+        self.assertIn('180 Comprimidos', html_comp)
         self.assertIn('(-20)', html_comp)
         self.assertIn(reverse('farmacia:medicamento_detalle', args=[self.medicamento.pk]), html_comp)
 
@@ -4451,3 +4451,318 @@ class PruebasSeguridadEva4API(TestCase):
             'patologia_id': '',
         })
         self.assertEqual(resp_empty.status_code, 302)
+
+        # 5. Crear nueva patología GES con múltiples medicamentos simultáneos en la canasta inicial
+        self.client.force_login(self.qf)
+        resp_multi = self.client.post(reverse('ges:patologia_list'), {
+            'accion': 'crear_patologia',
+            'codigo': 'GES-62',
+            'nombre': 'Asma Combinada Multi-Canasta',
+            'descripcion': 'Terapia inhalatoria doble desde la creación',
+            'medicamento_inicial_id': [str(med1.pk), str(med2.pk)],
+            'cantidad_por_cuota_inicial': ['2', '1'],
+            'cuotas_autorizadas_inicial': ['12', '6'],
+        })
+        self.assertEqual(resp_multi.status_code, 302)
+        pat_multi = PatologiaGES.objects.get(codigo='GES-62')
+        self.assertEqual(CanastaGES.objects.filter(patologia=pat_multi).count(), 2)
+        self.assertEqual(CanastaGES.objects.get(patologia=pat_multi, medicamento=med1).cantidad_por_cuota, 2)
+        self.assertEqual(CanastaGES.objects.get(patologia=pat_multi, medicamento=med2).cuotas_autorizadas, 6)
+
+        # Rechaza medicamento duplicado dentro de la misma creación (no crea patología a medias)
+        self.client.post(reverse('ges:patologia_list'), {
+            'accion': 'crear_patologia',
+            'codigo': 'GES-63',
+            'nombre': 'Patología Duplicada Test',
+            'medicamento_inicial_id': [str(med1.pk), str(med1.pk)],
+            'cantidad_por_cuota_inicial': ['1', '2'],
+            'cuotas_autorizadas_inicial': ['12', '12'],
+        })
+        self.assertFalse(PatologiaGES.objects.filter(codigo='GES-63').exists())
+
+    def test_simulacion_multimedicamento_edicion_activa_y_alertas(self):
+        """
+        Verifica las mejoras de Opción A en Escenarios de Simulación:
+        1) Quiebre de stock simultáneo de múltiples medicamentos + FEFO dirigido + Carro/ítem elegido.
+        2) Al editar un escenario YA ACTIVO cambiando incidencias, estas se aplican inmediatamente.
+        3) Duplicar preserva config_incidencias.
+        4) Campana de alertas (AlertaSistema) visible en topbar con filtrado RBAC y marcado vía AJAX.
+        """
+        from datetime import date, timedelta
+        from core.models import AlertaSistema, EscenarioSimulacion
+        from farmacia.models import CategoriaMedicamento, Medicamento, Ubicacion, Lote
+        from carros_clinicos.models import CarroClinico, PlantillaItemCarro
+
+        hoy = date.today()
+        cat, _ = CategoriaMedicamento.objects.get_or_create(nombre='Simulación Multi Test')
+        vitrina, _ = Ubicacion.objects.get_or_create(
+            nombre='Vitrina Sim Multi',
+            defaults={'tipo': Ubicacion.TipoUbicacion.VITRINA, 'activa': True},
+        )
+        bodega, _ = Ubicacion.objects.get_or_create(
+            nombre='Bodega Sim Multi',
+            defaults={'tipo': Ubicacion.TipoUbicacion.BODEGA, 'activa': True},
+        )
+
+        med1 = Medicamento.objects.create(
+            codigo='SIM-M-01',
+            nombre_generico='Enalapril Sim',
+            concentracion='10 mg',
+            forma_farmaceutica='Comprimido',
+            unidad_medida=Medicamento.UnidadMedida.COMPRIMIDO,
+            categoria=cat,
+            stock_minimo=50,
+            stock_maximo=300,
+            requiere_receta=True,
+        )
+        med2 = Medicamento.objects.create(
+            codigo='SIM-M-02',
+            nombre_generico='Atorvastatina Sim',
+            concentracion='20 mg',
+            forma_farmaceutica='Comprimido',
+            unidad_medida=Medicamento.UnidadMedida.COMPRIMIDO,
+            categoria=cat,
+            stock_minimo=40,
+            stock_maximo=300,
+            requiere_receta=True,
+        )
+        med3 = Medicamento.objects.create(
+            codigo='SIM-M-03',
+            nombre_generico='Omeprazol Sim',
+            concentracion='20 mg',
+            forma_farmaceutica='Cápsula',
+            unidad_medida=Medicamento.UnidadMedida.CAPSULA,
+            categoria=cat,
+            stock_minimo=30,
+            stock_maximo=300,
+            requiere_receta=True,
+        )
+
+        for idx, m in enumerate((med1, med2, med3), start=1):
+            Lote.objects.create(
+                medicamento=m,
+                numero_lote=f'VIT-SIM-{idx}',
+                ubicacion=vitrina,
+                fecha_fabricacion=hoy - timedelta(days=30),
+                fecha_vencimiento=hoy + timedelta(days=240),
+                cantidad_inicial=80,
+                cantidad_actual=80,
+            )
+            Lote.objects.create(
+                medicamento=m,
+                numero_lote=f'BOD-SIM-{idx}',
+                ubicacion=bodega,
+                fecha_fabricacion=hoy - timedelta(days=30),
+                fecha_vencimiento=hoy + timedelta(days=240),
+                cantidad_inicial=100,
+                cantidad_actual=100,
+            )
+
+        carro_uni = CarroClinico.objects.create(
+            nombre='Carro Unidosis Box 2',
+            tipo=CarroClinico.TipoCarro.UNIDOSIS,
+            ubicacion_fisica='Box 2',
+            estado=CarroClinico.EstadoCarro.COMPLETO,
+            numero_precinto='PREC-U2',
+        )
+        item_m2 = PlantillaItemCarro.objects.create(
+            carro=carro_uni,
+            medicamento=med2,
+            cantidad_requerida=10,
+            cantidad_actual=10,
+            ubicacion_en_carro='Cajón B',
+        )
+
+        AlertaSistema.objects.all().delete()
+        self.client.force_login(self.admin)
+
+        # 1. Crear y activar escenario con 2 fármacos en quiebre + FEFO dirigido a med3 + carro/ítem específico
+        resp_crear = self.client.post(reverse('core:escenario_crear'), {
+            'nombre': 'Taller Multi Incidencias',
+            'modalidad': EscenarioSimulacion.Modalidad.INCIDENCIAS,
+            'activo': 'on',
+            'simular_quiebre': 'on',
+            'medicamentos_quiebre': [str(med1.pk), str(med2.pk)],
+            'simular_alerta_fefo': 'on',
+            'medicamentos_fefo': [str(med3.pk)],
+            'simular_consumo_carro': 'on',
+            'carro_incidencia': str(carro_uni.pk),
+            'carro_item_incidencia': str(item_m2.pk),
+        })
+        self.assertEqual(resp_crear.status_code, 302)
+        esc = EscenarioSimulacion.objects.get(nombre='Taller Multi Incidencias')
+
+        self.assertTrue(esc.activo)
+        self.assertEqual(esc.medicamento_quiebre_id, med1.pk)
+        self.assertEqual(esc.obtener_ids_medicamentos_quiebre(), [med1.pk, med2.pk])
+        self.assertEqual(esc.obtener_ids_medicamentos_fefo(), [med3.pk])
+        self.assertLess(med1.stock_total, med1.stock_minimo)
+        self.assertLess(med2.stock_total, med2.stock_minimo)
+        self.assertGreaterEqual(med3.stock_total, med3.stock_minimo)
+        self.assertTrue(Lote.objects.filter(numero_lote=f'SIM-FEFO-{esc.pk}', medicamento=med3).exists())
+        self.assertTrue(Lote.objects.filter(numero_lote=f'SIM-VENC-{esc.pk}', medicamento=med3).exists())
+
+        carro_uni.refresh_from_db()
+        item_m2.refresh_from_db()
+        self.assertEqual(carro_uni.estado, CarroClinico.EstadoCarro.INCOMPLETO)
+        self.assertEqual(item_m2.cantidad_actual, 8)
+        self.assertTrue(AlertaSistema.objects.filter(tipo='quiebre_stock', leida=False).count() >= 2)
+        self.assertTrue(AlertaSistema.objects.filter(tipo='carro_clinico', leida=False).exists())
+
+        # 2. Editar escenario YA ACTIVO agregando med3 al quiebre -> se aplica inmediatamente al guardar
+        resp_edit = self.client.post(reverse('core:escenario_editar', args=[esc.pk]), {
+            'nombre': 'Taller Multi Incidencias',
+            'modalidad': EscenarioSimulacion.Modalidad.INCIDENCIAS,
+            'activo': 'on',
+            'simular_quiebre': 'on',
+            'medicamentos_quiebre': [str(med1.pk), str(med2.pk), str(med3.pk)],
+            'simular_alerta_fefo': 'on',
+            'medicamentos_fefo': [str(med3.pk)],
+            'simular_consumo_carro': 'on',
+            'carro_incidencia': str(carro_uni.pk),
+            'carro_item_incidencia': str(item_m2.pk),
+        })
+        self.assertEqual(resp_edit.status_code, 302)
+        self.assertLess(med3.stock_total, med3.stock_minimo)
+
+        # 3. Duplicar preserva config_incidencias
+        resp_dup = self.client.post(reverse('core:escenario_duplicar', args=[esc.pk]))
+        self.assertEqual(resp_dup.status_code, 302)
+        copia = EscenarioSimulacion.objects.get(nombre='Taller Multi Incidencias (Copia)')
+        self.assertEqual(copia.obtener_ids_medicamentos_quiebre(), [med1.pk, med2.pk, med3.pk])
+        self.assertEqual(copia.obtener_carro_incidencia_id(), carro_uni.pk)
+
+        # 4. Campana de alertas en topbar + filtrado RBAC y marcado vía AJAX
+        html_dash = self.client.get(reverse('core:dashboard')).content.decode()
+        self.assertIn('alertsTriggerBtn', html_dash)
+        self.assertIn('Enalapril Sim', html_dash)
+
+        # Personal Clínico solo marca alertas de carro_clinico (sin borrar alertas de quiebre de Farmacia)
+        self.client.force_login(self.cli)
+        html_clin = self.client.get(reverse('core:dashboard')).content.decode()
+        self.assertIn('Carro Unidosis Box 2', html_clin)
+        self.assertNotIn('Enalapril Sim', html_clin)
+
+        resp_mark_clin = self.client.post(reverse('core:api_alertas_marcar_leidas'))
+        self.assertEqual(resp_mark_clin.status_code, 200)
+        self.assertEqual(resp_mark_clin.json()['restantes'], 0)
+        self.assertTrue(AlertaSistema.objects.filter(tipo='quiebre_stock', leida=False).exists())
+
+        # Admin marca todas las restantes
+        self.client.force_login(self.admin)
+        resp_mark_adm = self.client.post(reverse('core:api_alertas_marcar_leidas'))
+        self.assertEqual(resp_mark_adm.status_code, 200)
+        self.assertEqual(resp_mark_adm.json()['restantes'], 0)
+        self.assertEqual(AlertaSistema.objects.filter(leida=False).count(), 0)
+
+    def test_crud_completo_paciente_y_gestion_ges_rbac(self):
+        """
+        Verifica CRUD completo de Pacientes y gestión GES directa en ficha según RBAC:
+        - Técnico: solo lectura (403 al editar, gestionar GES, desactivar o eliminar).
+        - Q.F.: edita ficha completa (incl. fecha_nacimiento, sexo, email), gestiona GES
+          (acreditar, suspender, renovar, quitar sin cuotas) y desactiva/reactiva ficha,
+          pero recibe 403 al intentar eliminación física.
+        - Admin: bloquea eliminación física si existe historial clínico (Ley 20.584)
+          y permite eliminar solo fichas sin recetas/cuotas/controlados.
+        """
+        from datetime import date, timedelta
+        from ges.models import PatologiaGES, InscripcionGES, CanastaGES, CuotaGES
+        from farmacia.models import CategoriaMedicamento, Medicamento
+
+        pat = PatologiaGES.objects.create(codigo='GES-77', nombre='Dislipidemia Severa Test', activa=True)
+        cat, _ = CategoriaMedicamento.objects.get_or_create(nombre='CRUD Paciente Test')
+        med = Medicamento.objects.create(
+            codigo='MED-CRUD-P1', nombre_generico='Atorvastatina CRUD', concentracion='20 mg',
+            forma_farmaceutica='Comprimido', unidad_medida=Medicamento.UnidadMedida.COMPRIMIDO,
+            categoria=cat, stock_minimo=10, stock_maximo=100,
+        )
+        can = CanastaGES.objects.create(patologia=pat, medicamento=med, cantidad_por_cuota=30, cuotas_autorizadas=12)
+
+        pac = Paciente.objects.create(
+            rut='16.789.012-1',
+            nombres='Camila',
+            apellido_paterno='Vargas',
+            apellido_materno='Ríos',
+            fecha_nacimiento=date(1985, 3, 10),
+            sexo='F',
+            prevision='fonasa_a',
+            cronico=False,
+        )
+        url_det = reverse('core:paciente_detalle', args=[pac.pk])
+
+        # 1. Técnico recibe 403 en todas las escrituras
+        self.client.force_login(self.tec)
+        self.assertEqual(self.client.get(url_det).status_code, 200)
+        self.assertEqual(self.client.post(url_det, {'accion': 'editar_paciente', 'nombres': 'X'}).status_code, 403)
+        self.assertEqual(self.client.post(url_det, {'accion': 'toggle_activo_paciente'}).status_code, 403)
+        self.assertEqual(self.client.post(url_det, {'accion': 'eliminar_paciente'}).status_code, 403)
+
+        # 2. Q.F. edita datos completos (fecha_nacimiento, sexo, email, previsión, crónico)
+        self.client.force_login(self.qf)
+        resp_ed = self.client.post(url_det, {
+            'accion': 'editar_paciente',
+            'nombres': 'Camila Andrea',
+            'apellido_paterno': 'Vargas',
+            'apellido_materno': 'Ríos',
+            'fecha_nacimiento': '1984-07-22',
+            'sexo': 'I',
+            'telefono': '+56 9 8888 7777',
+            'email': 'camila.vargas@cesfam.cl',
+            'direccion': 'Av. Alemania 450',
+            'prevision': 'prais',
+            'cronico': 'on',
+        })
+        self.assertEqual(resp_ed.status_code, 302)
+        pac.refresh_from_db()
+        self.assertEqual(pac.nombres, 'Camila Andrea')
+        self.assertEqual(pac.fecha_nacimiento, date(1984, 7, 22))
+        self.assertEqual(pac.sexo, 'I')
+        self.assertEqual(pac.email, 'camila.vargas@cesfam.cl')
+        self.assertEqual(pac.prevision, 'prais')
+        self.assertTrue(pac.cronico)
+
+        # 3. Q.F. acredita, suspende, renueva y quita GES sin cuotas directamente en la ficha
+        self.client.post(url_det, {'accion': 'inscribir_ges', 'patologia_id': pat.pk})
+        insc = InscripcionGES.objects.get(paciente=pac, patologia=pat)
+        self.assertTrue(insc.activa)
+
+        self.client.post(url_det, {'accion': 'gestionar_ges', 'inscripcion_id': insc.pk, 'subaccion': 'toggle_estado'})
+        insc.refresh_from_db()
+        self.assertFalse(insc.activa)
+
+        self.client.post(url_det, {'accion': 'gestionar_ges', 'inscripcion_id': insc.pk, 'subaccion': 'renovar'})
+        insc.refresh_from_db()
+        self.assertTrue(insc.activa)
+        self.assertEqual(insc.fecha_fin_periodo, date.today() + timedelta(days=365))
+
+        self.client.post(url_det, {'accion': 'gestionar_ges', 'inscripcion_id': insc.pk, 'subaccion': 'eliminar'})
+        self.assertFalse(InscripcionGES.objects.filter(pk=insc.pk).exists())
+
+        # 4. Q.F. puede desactivar y reactivar ficha, pero NO eliminar físicamente (403)
+        self.client.post(url_det, {'accion': 'toggle_activo_paciente'})
+        pac.refresh_from_db()
+        self.assertFalse(pac.activo)
+        html_inact = self.client.get(reverse('core:paciente_list') + '?estado=todos').content.decode()
+        self.assertIn('Camila Andrea', html_inact)
+
+        self.client.post(url_det, {'accion': 'toggle_activo_paciente'})
+        pac.refresh_from_db()
+        self.assertTrue(pac.activo)
+
+        self.assertEqual(self.client.post(url_det, {'accion': 'eliminar_paciente'}).status_code, 403)
+
+        # 5. Admin bloqueado de borrar si existe cuota GES entregada; permitido sin historial
+        self.client.force_login(self.admin)
+        self.client.post(url_det, {'accion': 'inscribir_ges', 'patologia_id': pat.pk})
+        insc2 = InscripcionGES.objects.get(paciente=pac, patologia=pat)
+        cuota = CuotaGES.objects.create(inscripcion=insc2, canasta=can, numero_cuota=1, cantidad_entregada=30)
+
+        self.client.post(url_det, {'accion': 'eliminar_paciente'})
+        self.assertTrue(Paciente.objects.filter(pk=pac.pk).exists())
+
+        # Sin historial clínico, Admin sí puede eliminar físicamente
+        cuota.delete()
+        insc2.delete()
+        resp_del = self.client.post(url_det, {'accion': 'eliminar_paciente'})
+        self.assertEqual(resp_del.status_code, 302)
+        self.assertFalse(Paciente.objects.filter(pk=pac.pk).exists())

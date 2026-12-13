@@ -61,9 +61,17 @@
                         <input type="text" name="q" class="form-control" placeholder="Buscar por RUT, nombre o apellido..." value="{{ query }}" autocomplete="off">
                     </div>
                 </div>
+                {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                <div class="col-md-auto">
+                    <select name="estado" class="form-select">
+                        <option value="">Solo activos</option>
+                        <option value="todos" {% if mostrar_inactivos %}selected{% endif %}>Incluir inactivos</option>
+                    </select>
+                </div>
+                {% endif %}
                 <div class="col-auto">
                     <a href="{% url 'core:paciente_list' %}" data-live-filter-clear
-                       class="btn btn-outline-secondary btn-sm {% if not query %}d-none{% endif %}" title="Limpiar búsqueda">
+                       class="btn btn-outline-secondary btn-sm {% if not query and not mostrar_inactivos %}d-none{% endif %}" title="Limpiar búsqueda">
                         <i class="bi bi-x-lg me-1"></i>Limpiar
                     </a>
                 </div>
@@ -81,9 +89,12 @@
                     </thead>
                     <tbody>
                     {% for p in pacientes %}
-                    <tr>
+                    <tr class="{% if not p.activo %}table-secondary text-muted{% endif %}">
                         <td>
-                            <div class="fw-bold text-dark">{{ p.apellido_paterno }} {{ p.apellido_materno }}, {{ p.nombres }}</div>
+                            <div class="fw-bold text-dark">
+                                {{ p.apellido_paterno }} {{ p.apellido_materno }}, {{ p.nombres }}
+                                {% if not p.activo %}<span class="badge bg-secondary ms-1">Inactivo</span>{% endif %}
+                            </div>
                             <code class="small">{{ p.rut }}</code>
                         </td>
                         <td>
@@ -104,9 +115,16 @@
                             </div>
                         </td>
                         <td class="text-end whitespace-nowrap text-nowrap">
-                            <a href="{% url 'core:paciente_detalle' p.pk %}" class="btn btn-sm btn-soft-primary" title="Ver ficha clínica">
-                                <i class="bi bi-eye"></i>Ver Ficha
-                            </a>
+                            <div class="d-inline-flex gap-1">
+                                <a href="{% url 'core:paciente_detalle' p.pk %}" class="btn btn-sm btn-soft-primary" title="Ver ficha clínica">
+                                    <i class="bi bi-eye"></i>Ver Ficha
+                                </a>
+                                {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                                <a href="{% url 'core:paciente_detalle' p.pk %}?editar=1" class="btn btn-sm btn-surface" title="Editar paciente y GES">
+                                    <i class="bi bi-pencil-square"></i>Editar
+                                </a>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% empty %}

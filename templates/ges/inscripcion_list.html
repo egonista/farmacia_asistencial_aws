@@ -103,8 +103,10 @@
                                 <strong class="text-primary">{{ insc.patologia.nombre }}</strong>
                             </td>
                             <td>
-                                <div class="fw-semibold text-dark">{{ insc.paciente.nombre_completo }}</div>
-                                <code class="small">{{ insc.paciente.rut }}</code>
+                                <a href="{% url 'core:paciente_detalle' insc.paciente.pk %}" class="fw-semibold text-dark text-decoration-none">
+                                    {{ insc.paciente.nombre_completo }}
+                                </a>
+                                <div><code class="small">{{ insc.paciente.rut }}</code></div>
                             </td>
                             <td class="whitespace-nowrap text-nowrap">
                                 <div class="small fw-semibold">Insc.: {{ insc.fecha_inscripcion|date:"d/m/Y" }}</div>
@@ -138,6 +140,11 @@
                                     <a href="{% url 'ges:inscripcion_detalle' insc.pk %}" class="btn btn-sm btn-soft-primary" title="Ver detalle, historial y renovar">
                                         <i class="bi bi-eye-fill me-1"></i>Cuotas
                                     </a>
+                                    {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                                    <a href="{% url 'core:paciente_detalle' insc.paciente.pk %}?editar=1" class="btn btn-sm btn-surface" title="Editar ficha del paciente y GES">
+                                        <i class="bi bi-pencil-square"></i>
+                                    </a>
+                                    {% endif %}
                                     <a href="{% url 'ges:verificar_ges' insc.paciente.pk %}" class="btn btn-sm btn-surface" title="Verificar cobertura completa">
                                         <i class="bi bi-shield-check"></i>
                                     </a>

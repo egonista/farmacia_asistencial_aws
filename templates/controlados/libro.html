@@ -55,8 +55,8 @@
                             <div class="small text-muted">Lote: <code>{{ reg.lote.numero_lote }}</code></div>
                         </td>
                         <td class="whitespace-nowrap text-nowrap">
-                            <div class="fw-bold text-dark">Cant.: {{ reg.cantidad }}</div>
-                            <div class="small text-muted">Ant.: {{ reg.saldo_anterior }} → <strong class="text-primary">Rest.: {{ reg.saldo_posterior }}</strong></div>
+                            <div class="fw-bold text-dark">Cant.: {{ reg.cantidad }} <span class="small fw-normal text-muted">{{ reg.medicamento.unidad_medida_plural }}</span></div>
+                            <div class="small text-muted">Ant.: {{ reg.saldo_anterior }} → <strong class="text-primary">Rest.: {{ reg.saldo_posterior }} {{ reg.medicamento.unidad_medida_plural }}</strong></div>
                         </td>
                         <td>
                             {% if reg.paciente %}
@@ -102,7 +102,7 @@
                             <label class="form-label fw-bold">Medicamento Controlado</label>
                             <select name="medicamento" id="selectMedicamento" class="form-select" required>
                                 {% for m in medicamentos_controlados %}
-                                <option value="{{ m.pk }}">{{ m.nombre_generico }} {{ m.concentracion }} (Stock: {{ m.stock_total }})</option>
+                                <option value="{{ m.pk }}" data-unidad-plural="{{ m.unidad_medida_plural }}">{{ m.nombre_generico }} {{ m.concentracion }} (Stock: {{ m.stock_total }} {{ m.unidad_medida_plural }})</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -111,7 +111,7 @@
                             <select name="lote" id="selectLote" class="form-select" required>
                                 {% for m in medicamentos_controlados %}
                                     {% for l in m.lotes.all %}
-                                    <option value="{{ l.pk }}" data-med="{{ m.pk }}">{{ m.nombre_generico }} — Lote {{ l.numero_lote }} (Stock: {{ l.cantidad_actual }})</option>
+                                    <option value="{{ l.pk }}" data-med="{{ m.pk }}">{{ m.nombre_generico }} — Lote {{ l.numero_lote }} (Stock: {{ l.cantidad_actual }} {{ m.unidad_medida_plural }})</option>
                                     {% endfor %}
                                 {% endfor %}
                             </select>
@@ -126,8 +126,11 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Cantidad (Unidades)</label>
-                            <input type="number" name="cantidad" class="form-control" min="1" required>
+                            <label class="form-label fw-bold">Cantidad</label>
+                            <div class="input-group">
+                                <input type="number" name="cantidad" class="form-control" min="1" required>
+                                <span class="input-group-text bg-light small fw-semibold" id="lblControladoUnidad">Unidades</span>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Paciente Asociado (Si aplica)</label>
@@ -177,4 +180,20 @@
         </div>
     </div>
 </div>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const selMed = document.getElementById('selectMedicamento');
+    const lblUni = document.getElementById('lblControladoUnidad');
+    if (selMed && lblUni) {
+        function syncCtrlUnidad() {
+            const opt = selMed.options[selMed.selectedIndex];
+            lblUni.textContent = (opt && opt.dataset && opt.dataset.unidadPlural) || 'Unidades';
+        }
+        selMed.addEventListener('change', syncCtrlUnidad);
+        syncCtrlUnidad();
+    }
+});
+</script>
 {% endblock %}

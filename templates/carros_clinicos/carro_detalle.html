@@ -144,7 +144,7 @@
                             </td>
                             <td class="whitespace-nowrap text-nowrap">
                                 <span class="fw-bolder fs-6 {% if it.esta_completo %}text-success{% else %}text-danger{% endif %}">{{ it.cantidad_actual }}</span>
-                                <span class="text-muted small">/ {{ it.cantidad_requerida }}</span>
+                                <span class="text-muted small">/ {{ it.cantidad_requerida }} {{ it.medicamento.unidad_medida_plural }}</span>
                                 {% if it.faltante > 0 %}
                                 <span class="badge bg-danger ms-1">-{{ it.faltante }}</span>
                                 {% endif %}
@@ -301,15 +301,23 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label">Ítem Consumido del Carro</label>
-                        <select name="item" class="form-select" required>
+                        <select name="item" id="id_consumo_item" class="form-select" required>
                             {% for it in items %}
-                            <option value="{{ it.pk }}">{{ it.medicamento.nombre_generico }} (Actual: {{ it.cantidad_actual }}) - {{ it.ubicacion_en_carro }}</option>
+                            <option value="{{ it.pk }}"
+                                    data-unidad="{{ it.medicamento.unidad_medida_plural }}"
+                                    data-actual="{{ it.cantidad_actual }}">
+                                {{ it.medicamento.nombre_generico }} (Actual: {{ it.cantidad_actual }} {{ it.medicamento.unidad_medida_plural }}) - {{ it.ubicacion_en_carro }}
+                            </option>
                             {% endfor %}
                         </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Cantidad Consumida</label>
-                        <input type="number" name="cantidad" class="form-control" min="1" required>
+                        <div class="input-group">
+                            <input type="number" name="cantidad" id="id_consumo_cantidad" class="form-control" min="1" step="1" value="1" required>
+                            <span class="input-group-text bg-light small fw-semibold" id="lblConsumoUnidad">Unidades</span>
+                        </div>
+                        <div class="form-text" id="ayudaConsumoCantidad"></div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Motivo Clínico de Emergencia</label>
@@ -348,8 +356,9 @@
                                 {% for it in items_faltantes %}
                                 <option value="{{ it.pk }}"
                                         data-medicamento-id="{{ it.medicamento.pk }}"
+                                        data-unidad="{{ it.medicamento.unidad_medida_plural }}"
                                         data-faltante="{{ it.faltante }}">
-                                    {{ it.medicamento.nombre_generico }} {{ it.medicamento.concentracion }} (Faltan: {{ it.faltante }})
+                                    {{ it.medicamento.nombre_generico }} {{ it.medicamento.concentracion }} (Faltan: {{ it.faltante }} {{ it.medicamento.unidad_medida_plural }})
                                 </option>
                                 {% endfor %}
                             </select>
@@ -363,7 +372,7 @@
                                         <option value="{{ l.pk }}"
                                                 data-medicamento-id="{{ entry.item.medicamento.pk }}"
                                                 data-stock="{{ l.cantidad_actual }}">
-                                            {{ entry.item.medicamento.nombre_generico }} | Lote {{ l.numero_lote }} (Stock: {{ l.cantidad_actual }}, Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }}){% if forloop.first %} ✓ 1° FEFO{% endif %}
+                                            {{ entry.item.medicamento.nombre_generico }} | Lote {{ l.numero_lote }} (Stock: {{ l.cantidad_actual }} {{ entry.item.medicamento.unidad_medida_plural }}, Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }}){% if forloop.first %} ✓ 1° FEFO{% endif %}
                                         </option>
                                         {% endfor %}
                                     {% endif %}
@@ -373,7 +382,10 @@
                         </div>
                         <div class="{% if carro.requiere_precinto %}col-md-6{% else %}col-12{% endif %}">
                             <label class="form-label fw-bold">Cantidad a Reponer</label>
-                            <input type="number" name="cantidad" id="id_repo_cantidad" class="form-control" min="1" required>
+                            <div class="input-group">
+                                <input type="number" name="cantidad" id="id_repo_cantidad" class="form-control" min="1" step="1" required>
+                                <span class="input-group-text bg-light small fw-semibold" id="lblRepoUnidad">Unidades</span>
+                            </div>
                             <div class="form-text" id="ayudaRepoCantidad"></div>
                         </div>
                         {% if carro.requiere_precinto %}
@@ -587,12 +599,15 @@ function actualizarLotesYCantidadReposicion() {
     const loteSelect = document.getElementById('id_repo_lote');
     const cantInput = document.getElementById('id_repo_cantidad');
     const ayuda = document.getElementById('ayudaRepoCantidad');
+    const lblRepoUnidad = document.getElementById('lblRepoUnidad');
     const btnConfirmar = document.getElementById('btnConfirmarReposicion');
     if (!itemSelect || !loteSelect || !cantInput) return;
 
     const optItem = itemSelect.options[itemSelect.selectedIndex];
     const medId = optItem ? optItem.dataset.medicamentoId : '';
+    const unidad = (optItem && optItem.dataset.unidad) || 'Unidades';
     const faltante = parseInt((optItem && optItem.dataset.faltante) || '0', 10);
+    if (lblRepoUnidad) lblRepoUnidad.textContent = unidad;
 
     let primerLoteMatch = null;
     let optSinLote = null;
@@ -615,29 +630,42 @@ function actualizarLotesYCantidadReposicion() {
     if (primerLoteMatch) {
         loteSelect.value = primerLoteMatch.value;
         const stockLote = parseInt(primerLoteMatch.dataset.stock || '0', 10);
-        const maxPermitido = Math.min(faltante, stockLote > 0 ? stockLote : faltante);
+        const maxPermitido = stockLote > 0 ? Math.min(faltante, stockLote) : 0;
         cantInput.value = maxPermitido > 0 ? maxPermitido : '';
-        cantInput.max = faltante > 0 ? maxPermitido : '';
-        if (ayuda) {
-            ayuda.textContent = `Faltante en carro: ${faltante} unid. · Stock en lote seleccionado: ${stockLote} unid.`;
+        if (maxPermitido > 0) {
+            cantInput.min = '1';
+            cantInput.max = String(maxPermitido);
+        } else {
+            cantInput.removeAttribute('max');
         }
-        if (btnConfirmar) btnConfirmar.disabled = false;
+        if (ayuda) {
+            if (stockLote > 0 && stockLote < faltante) {
+                ayuda.innerHTML = `<span class="text-warning-emphasis fw-semibold">Faltante en carro: ${faltante} ${unidad} · Este lote solo tiene ${stockLote} ${unidad} (máx. ${maxPermitido} en esta reposición).</span>`;
+            } else {
+                ayuda.textContent = `Faltante en carro: ${faltante} ${unidad} · Stock en lote seleccionado: ${stockLote} ${unidad}`;
+            }
+        }
+        if (btnConfirmar) btnConfirmar.disabled = maxPermitido <= 0;
     } else {
         if (optSinLote) {
             optSinLote.hidden = false;
             loteSelect.value = optSinLote.value;
         }
-        cantInput.value = faltante > 0 ? faltante : '';
+        cantInput.value = '';
+        cantInput.removeAttribute('max');
         if (ayuda) ayuda.textContent = 'No hay lotes vigentes disponibles en Farmacia para este medicamento.';
         if (btnConfirmar) btnConfirmar.disabled = true;
     }
 }
+
+let _repoInicializadoDesdeBoton = false;
 
 function abrirReposicionParaItem(itemId) {
     const itemSelect = document.getElementById('id_repo_item');
     const modalEl = document.getElementById('modalReposicion');
     if (!itemSelect || !modalEl || !window.bootstrap) return;
     itemSelect.value = String(itemId);
+    _repoInicializadoDesdeBoton = true;
     actualizarLotesYCantidadReposicion();
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
@@ -658,19 +686,63 @@ document.addEventListener('DOMContentLoaded', function () {
             const optLote = loteSelect.options[loteSelect.selectedIndex];
             if (!optItem || !optLote) return;
             const faltante = parseInt(optItem.dataset.faltante || '0', 10);
+            const unidad = optItem.dataset.unidad || 'Unidades';
             const stockLote = parseInt(optLote.dataset.stock || '0', 10);
-            const maxPermitido = Math.min(faltante, stockLote > 0 ? stockLote : faltante);
-            cantInput.max = maxPermitido;
-            if (parseInt(cantInput.value || '0', 10) > maxPermitido) {
-                cantInput.value = maxPermitido;
+            const maxPermitido = stockLote > 0 ? Math.min(faltante, stockLote) : 0;
+            if (maxPermitido > 0) {
+                cantInput.min = '1';
+                cantInput.max = String(maxPermitido);
+                if (!cantInput.value || parseInt(cantInput.value || '0', 10) > maxPermitido) {
+                    cantInput.value = maxPermitido;
+                }
+            } else {
+                cantInput.removeAttribute('max');
             }
             if (ayuda) {
-                ayuda.textContent = `Faltante en carro: ${faltante} unid. · Stock en lote seleccionado: ${stockLote} unid.`;
+                if (stockLote > 0 && stockLote < faltante) {
+                    ayuda.innerHTML = `<span class="text-warning-emphasis fw-semibold">Faltante en carro: ${faltante} ${unidad} · Este lote solo tiene ${stockLote} ${unidad} (máx. ${maxPermitido} en esta reposición).</span>`;
+                } else {
+                    ayuda.textContent = `Faltante en carro: ${faltante} ${unidad} · Stock en lote seleccionado: ${stockLote} ${unidad}`;
+                }
             }
         });
     }
+    const selConsumo = document.getElementById('id_consumo_item');
+    const lblConsumo = document.getElementById('lblConsumoUnidad');
+    const cantConsumo = document.getElementById('id_consumo_cantidad');
+    const ayudaConsumo = document.getElementById('ayudaConsumoCantidad');
+    if (selConsumo && lblConsumo) {
+        function syncUnidadConsumo() {
+            const o = selConsumo.options[selConsumo.selectedIndex];
+            const unidad = (o && o.dataset && o.dataset.unidad) || 'Unidades';
+            const actual = parseInt((o && o.dataset && o.dataset.actual) || '0', 10);
+            lblConsumo.textContent = unidad;
+            if (cantConsumo) {
+                if (actual > 0) {
+                    cantConsumo.min = '1';
+                    cantConsumo.max = String(actual);
+                    if (!cantConsumo.value || parseInt(cantConsumo.value, 10) > actual) {
+                        cantConsumo.value = '1';
+                    }
+                } else {
+                    cantConsumo.removeAttribute('max');
+                }
+            }
+            if (ayudaConsumo) {
+                ayudaConsumo.textContent = actual > 0 ? `Disponible en carro: ${actual} ${unidad}` : 'Sin stock disponible en carro.';
+            }
+        }
+        selConsumo.addEventListener('change', syncUnidadConsumo);
+        syncUnidadConsumo();
+    }
     if (modalEl) {
-        modalEl.addEventListener('shown.bs.modal', actualizarLotesYCantidadReposicion);
+        modalEl.addEventListener('show.bs.modal', function () {
+            if (_repoInicializadoDesdeBoton) {
+                _repoInicializadoDesdeBoton = false;
+                return;
+            }
+            actualizarLotesYCantidadReposicion();
+        });
     }
     actualizarLotesYCantidadReposicion();
 

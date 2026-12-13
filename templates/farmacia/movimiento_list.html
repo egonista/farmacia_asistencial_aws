@@ -45,9 +45,9 @@
                             <td class="whitespace-nowrap text-nowrap"><span class="badge bg-{% if 'ingreso' in m.tipo %}success{% elif 'egreso' in m.tipo %}danger{% else %}info{% endif %}">{{ m.get_tipo_display }}</span></td>
                             <td>{{ m.lote.medicamento.nombre_generico }}</td>
                             <td class="whitespace-nowrap text-nowrap"><code>{{ m.lote.numero_lote }}</code></td>
-                            <td class="whitespace-nowrap text-nowrap fw-bold">{{ m.cantidad }}</td>
+                            <td class="whitespace-nowrap text-nowrap fw-bold">{{ m.cantidad }} <small class="text-muted fw-normal">{{ m.lote.medicamento.unidad_medida_plural }}</small></td>
                             <td class="whitespace-nowrap text-nowrap">{{ m.cantidad_anterior }}</td>
-                            <td class="whitespace-nowrap text-nowrap">{{ m.cantidad_posterior }}</td>
+                            <td class="whitespace-nowrap text-nowrap">{{ m.cantidad_posterior }} <small class="text-muted">{{ m.lote.medicamento.unidad_medida_plural }}</small></td>
                             <td class="whitespace-nowrap text-nowrap small">{{ m.usuario.get_full_name }}</td>
                         </tr>
                         {% empty %}

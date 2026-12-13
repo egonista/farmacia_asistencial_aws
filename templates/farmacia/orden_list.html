@@ -109,7 +109,7 @@
                             <div>
                                 <code>{{ d.medicamento.codigo }}</code>
                                 <strong>{{ d.medicamento.nombre_generico }}</strong> {{ d.medicamento.concentracion }}
-                                <span class="badge bg-light text-dark border ms-1">{{ d.cantidad_solicitada }} unid.</span>
+                                <span class="badge bg-light text-dark border ms-1">{{ d.cantidad_solicitada }} {{ d.medicamento.unidad_medida_plural }}</span>
                             </div>
                             {% empty %}
                             <span class="text-danger small fst-italic">Sin ítems (En edición)</span>
@@ -202,25 +202,26 @@
                     </div>
                     <div id="contenedor-filas-orden" class="mb-4">
                         <div class="row g-2 align-items-center mb-2 fila-orden-item">
-                            <div class="col-md-8">
-                                <select name="medicamento_id" class="form-select">
+                            <div class="col-md-7">
+                                <select name="medicamento_id" class="form-select sel-med-orden" onchange="actualizarUnidadFilaOrden(this)">
                                     {% if user.rol == 'tecnico' %}
                                     <option value="">-- Seleccione un medicamento del catálogo --</option>
                                     {% else %}
                                     <option value="">-- Seleccione un medicamento del catálogo (opcional si ingresará uno nuevo abajo) --</option>
                                     {% endif %}
                                     {% for m in medicamentos %}
-                                    <option value="{{ m.pk }}" {% if preselected_med_id == m.pk|stringformat:"s" %}selected{% endif %}>
-                                        [{{ m.codigo }}] {{ m.nombre_generico }} {{ m.concentracion }} ({{ m.forma_farmaceutica }}) — Stock actual: {{ m.stock_total }} / Mín: {{ m.stock_minimo }}
+                                    <option value="{{ m.pk }}" {% if preselected_med_id == m.pk|stringformat:"s" %}selected {% endif %}data-unidad-plural="{{ m.unidad_medida_plural }}">
+                                        [{{ m.codigo }}] {{ m.nombre_generico }} {{ m.concentracion }} ({{ m.forma_farmaceutica }}) — Stock: {{ m.stock_total }} / Mín: {{ m.stock_minimo }} {{ m.unidad_medida_plural }}
                                         {% if m.en_quiebre %}⚠️ EN QUIEBRE{% endif %}
                                     </option>
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <div class="input-group">
-                                    <span class="input-group-text small">Cantidad</span>
+                                    <span class="input-group-text small">Cant.</span>
                                     <input type="number" name="cantidad_solicitada" class="form-control" placeholder="Ej: 200" value="{% if preselected_med_id %}{{ cantidad_sugerida }}{% endif %}" min="1">
+                                    <span class="input-group-text small bg-light fw-semibold text-dark unidad-orden-lbl">Unidades</span>
                                 </div>
                             </div>
                             <div class="col-md-1 text-end">
@@ -268,13 +269,15 @@
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label small fw-bold">Unidad de Medida</label>
-                                    <select name="nuevo_unidad_medida" class="form-select form-select-sm">
-                                        <option value="comp">Comprimido</option>
-                                        <option value="cap">Cápsula</option>
-                                        <option value="amp">Ampolla</option>
-                                        <option value="frasco">Frasco</option>
-                                        <option value="inhalador">Inhalador</option>
-                                        <option value="unidad">Unidad / Insumo</option>
+                                    <select name="nuevo_unidad_medida" id="selNuevoUnidadMedida" class="form-select form-select-sm" onchange="actualizarUnidadNuevoMed()">
+                                        <option value="comp" data-plural="Comprimidos">Comprimido</option>
+                                        <option value="cap" data-plural="Cápsulas">Cápsula</option>
+                                        <option value="amp" data-plural="Ampollas">Ampolla</option>
+                                        <option value="frasco" data-plural="Frascos">Frasco</option>
+                                        <option value="sobre" data-plural="Sobres">Sobre</option>
+                                        <option value="tubo" data-plural="Tubos">Tubo</option>
+                                        <option value="inhalador" data-plural="Inhaladores">Inhalador</option>
+                                        <option value="unidad" data-plural="Unidades">Unidad / Insumo</option>
                                     </select>
                                 </div>
                                 <div class="col-md-3">
@@ -294,8 +297,11 @@
                                     <input type="number" name="nuevo_stock_maximo" class="form-control form-control-sm" value="1500" min="1">
                                 </div>
                                 <div class="col-md-3">
-                                    <label class="form-label small fw-bold text-primary">Cantidad a Pedir en Orden *</label>
-                                    <input type="number" name="nuevo_cantidad_solicitada" class="form-control form-control-sm border-primary fw-bold" placeholder="Ej: 500" min="1">
+                                    <label class="form-label small fw-bold text-primary">Cantidad a Pedir *</label>
+                                    <div class="input-group input-group-sm">
+                                        <input type="number" name="nuevo_cantidad_solicitada" class="form-control border-primary fw-bold" placeholder="Ej: 500" min="1">
+                                        <span class="input-group-text bg-light fw-semibold" id="lblNuevoMedUnidad">Comprimidos</span>
+                                    </div>
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label small fw-bold">Control Normativo (D.S. 404/405)</label>
@@ -329,14 +335,35 @@
 
 {% block extra_js %}
 <script>
+function actualizarUnidadFilaOrden(selectEl) {
+    if (!selectEl) return;
+    const fila = selectEl.closest('.fila-orden-item');
+    if (!fila) return;
+    const lbl = fila.querySelector('.unidad-orden-lbl');
+    if (!lbl) return;
+    const opt = selectEl.options[selectEl.selectedIndex];
+    const unidad = opt && opt.dataset ? opt.dataset.unidadPlural : '';
+    lbl.textContent = unidad || 'Unidades';
+}
+
+function actualizarUnidadNuevoMed() {
+    const sel = document.getElementById('selNuevoUnidadMedida');
+    const lbl = document.getElementById('lblNuevoMedUnidad');
+    if (!sel || !lbl) return;
+    const opt = sel.options[sel.selectedIndex];
+    lbl.textContent = (opt && opt.dataset && opt.dataset.plural) || 'Unidades';
+}
+
 function agregarFilaOrden() {
     const cont = document.getElementById('contenedor-filas-orden');
     const filas = cont.querySelectorAll('.fila-orden-item');
     const clon = filas[0].cloneNode(true);
-    clon.querySelector('select').value = '';
+    const sel = clon.querySelector('select');
+    sel.value = '';
     const numInput = clon.querySelector('input[type="number"]');
     numInput.value = '';
     numInput.placeholder = 'Ej: 200';
+    actualizarUnidadFilaOrden(sel);
     cont.appendChild(clon);
 }
 
@@ -346,8 +373,10 @@ function eliminarFilaOrden(btn) {
     if (filas.length > 1) {
         btn.closest('.fila-orden-item').remove();
     } else {
-        filas[0].querySelector('select').value = '';
+        const sel = filas[0].querySelector('select');
+        sel.value = '';
         filas[0].querySelector('input[type="number"]').value = '';
+        actualizarUnidadFilaOrden(sel);
     }
 }
 
@@ -358,13 +387,15 @@ function toggleNuevoMed(chk) {
     if (inp) inp.required = chk.checked;
 }
 
-{% if preselected_med_id %}
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('#contenedor-filas-orden .sel-med-orden').forEach(actualizarUnidadFilaOrden);
+    actualizarUnidadNuevoMed();
+    {% if preselected_med_id %}
     const modalEl = document.getElementById('modalNuevaOrdenManual');
     if (modalEl && window.bootstrap) {
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
+    {% endif %}
 });
-{% endif %}
 </script>
 {% endblock %}

@@ -437,6 +437,11 @@ class EscenarioSimulacion(models.Model):
         default=False,
         verbose_name='Simular consumo en Carro de Paro'
     )
+    config_incidencias = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name='Configuración detallada de incidencias'
+    )
 
     class Meta:
         verbose_name = 'Escenario de Simulación'
@@ -446,6 +451,76 @@ class EscenarioSimulacion(models.Model):
     def __str__(self):
         estado = 'Activo' if self.activo else 'Inactivo'
         return f'{self.nombre} ({estado})'
+
+    @staticmethod
+    def _extraer_lista_ids(valores):
+        ids = []
+        vistos = set()
+        if not isinstance(valores, (list, tuple, set)):
+            return ids
+        for v in valores:
+            try:
+                num = int(v)
+            except (TypeError, ValueError):
+                continue
+            if num > 0 and num not in vistos:
+                vistos.add(num)
+                ids.append(num)
+        return ids
+
+    @staticmethod
+    def _extraer_id_unico(valor):
+        try:
+            num = int(valor)
+            return num if num > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    def obtener_ids_medicamentos_quiebre(self):
+        cfg = self.config_incidencias if isinstance(self.config_incidencias, dict) else {}
+        ids = self._extraer_lista_ids(cfg.get('medicamentos_quiebre_ids', []))
+        if self.medicamento_quiebre_id and self.medicamento_quiebre_id not in ids:
+            ids.insert(0, self.medicamento_quiebre_id)
+        return ids
+
+    def obtener_medicamentos_quiebre(self):
+        from farmacia.models import Medicamento
+        ids = self.obtener_ids_medicamentos_quiebre()
+        if not ids:
+            return []
+        mapa = {
+            m.pk: m for m in Medicamento.objects.filter(pk__in=ids, activo=True)
+        }
+        return [mapa[mid] for mid in ids if mid in mapa]
+
+    def obtener_ids_medicamentos_fefo(self):
+        cfg = self.config_incidencias if isinstance(self.config_incidencias, dict) else {}
+        return self._extraer_lista_ids(cfg.get('medicamentos_fefo_ids', []))
+
+    def obtener_medicamentos_fefo(self):
+        from farmacia.models import Medicamento
+        ids = self.obtener_ids_medicamentos_fefo()
+        if not ids:
+            return []
+        mapa = {
+            m.pk: m for m in Medicamento.objects.filter(pk__in=ids, activo=True)
+        }
+        return [mapa[mid] for mid in ids if mid in mapa]
+
+    def obtener_carro_incidencia_id(self):
+        cfg = self.config_incidencias if isinstance(self.config_incidencias, dict) else {}
+        return self._extraer_id_unico(cfg.get('carro_id'))
+
+    def obtener_item_carro_incidencia_id(self):
+        cfg = self.config_incidencias if isinstance(self.config_incidencias, dict) else {}
+        return self._extraer_id_unico(cfg.get('carro_item_id'))
+
+    def obtener_carro_incidencia(self):
+        from carros_clinicos.models import CarroClinico
+        cid = self.obtener_carro_incidencia_id()
+        if not cid:
+            return None
+        return CarroClinico.objects.filter(pk=cid, activo=True).first()
 
     @classmethod
     def obtener_activo(cls):
@@ -470,9 +545,9 @@ class EscenarioSimulacion(models.Model):
         """
         Aplica las incidencias clínicas/logísticas configuradas en este escenario al activarlo
         (únicamente cuando modalidad == INCIDENCIAS):
-        - Quiebre de stock (bajo stock mínimo ministerial) del fármaco seleccionado
+        - Quiebre de stock (bajo stock mínimo ministerial) de uno o varios fármacos seleccionados
         - Alerta FEFO (lote crítico a 12 días) + lote vencido en Vitrina (para baja a cuarentena)
-        - Consumo de emergencia en el Carro de Paro (2 ampollas de Adrenalina por Personal Clínico)
+        - Consumo de emergencia en el Carro Clínico configurado (o Carro de Paro por defecto)
         """
         if self.modalidad != self.Modalidad.INCIDENCIAS:
             return []
@@ -485,9 +560,10 @@ class EscenarioSimulacion(models.Model):
         hoy = date.today()
         vitrina = Ubicacion.objects.filter(tipo=Ubicacion.TipoUbicacion.VITRINA, activa=True).first()
 
-        # 1. Simular quiebre de stock (bajo stock mínimo ministerial)
-        if self.simular_quiebre and self.medicamento_quiebre_id:
-            med = self.medicamento_quiebre
+        # 1. Simular quiebre de stock (uno o varios fármacos bajo stock mínimo ministerial)
+        meds_quiebre = self.obtener_medicamentos_quiebre() if self.simular_quiebre else []
+        quiebre_ids = {m.pk for m in meds_quiebre}
+        for idx_med, med in enumerate(meds_quiebre):
             objetivo = max(1, min(5, med.stock_minimo - 1)) if med.stock_minimo > 1 else 0
             lotes_vitrina = list(
                 Lote.objects.filter(
@@ -518,9 +594,10 @@ class EscenarioSimulacion(models.Model):
                                 motivo=f'Incidencia simulada (Quiebre de stock en vitrina) — Escenario: {self.nombre}',
                             )
             elif vitrina:
+                num_lote_q = f'SIM-QUIEBRE-{self.pk}' if idx_med == 0 else f'SIM-QUIEBRE-{self.pk}-{med.pk}'
                 Lote.objects.update_or_create(
                     medicamento=med,
-                    numero_lote=f'SIM-QUIEBRE-{self.pk}',
+                    numero_lote=num_lote_q,
                     ubicacion=vitrina,
                     defaults={
                         'fecha_fabricacion': hoy - timedelta(days=30),
@@ -559,12 +636,13 @@ class EscenarioSimulacion(models.Model):
                         motivo=f'Incidencia simulada (Quiebre total de stock para pedido CENABAST) — Escenario: {self.nombre}',
                     )
 
+            med_label = f'{med.nombre_generico} {med.concentracion}'
             msg_quiebre = f'Quiebre simulado por escenario "{self.nombre}": stock disponible reducido a {med.stock_total} (mínimo: {med.stock_minimo}).'
-            if not AlertaSistema.objects.filter(tipo='quiebre_stock', medicamento=f'{med.nombre_generico} {med.concentracion}', mensaje=msg_quiebre, leida=False).exists():
+            if not AlertaSistema.objects.filter(tipo='quiebre_stock', medicamento=med_label, leida=False).exists():
                 AlertaSistema.objects.create(
                     tipo='quiebre_stock',
                     nivel='CRITICO',
-                    medicamento=f'{med.nombre_generico} {med.concentracion}',
+                    medicamento=med_label,
                     ubicacion=vitrina.nombre if vitrina else 'Vitrina de Dispensación',
                     mensaje=msg_quiebre,
                 )
@@ -572,24 +650,28 @@ class EscenarioSimulacion(models.Model):
 
         # 2. Simular alerta FEFO (lote crítico a 12 días) + lote vencido en Vitrina para Baja a Cuarentena
         if self.simular_alerta_fefo and vitrina:
-            qs_no_ctrl = Medicamento.objects.filter(activo=True, es_controlado=False)
-            if self.simular_quiebre and self.medicamento_quiebre_id:
-                qs_distinto = qs_no_ctrl.exclude(pk=self.medicamento_quiebre_id)
-                med_fefo = (
-                    qs_distinto.filter(requiere_receta=True).order_by('id').first()
-                    or qs_distinto.order_by('id').first()
-                    or self.medicamento_quiebre
-                )
-            else:
-                med_fefo = (
-                    self.medicamento_quiebre
-                    or qs_no_ctrl.filter(requiere_receta=True).order_by('id').first()
-                    or qs_no_ctrl.order_by('id').first()
-                    or Medicamento.objects.filter(activo=True).order_by('id').first()
-                )
-            if med_fefo:
+            meds_fefo = self.obtener_medicamentos_fefo()
+            if not meds_fefo:
+                qs_no_ctrl = Medicamento.objects.filter(activo=True, es_controlado=False)
+                if quiebre_ids:
+                    qs_distinto = qs_no_ctrl.exclude(pk__in=quiebre_ids)
+                    med_auto = (
+                        qs_distinto.filter(requiere_receta=True).order_by('id').first()
+                        or qs_distinto.order_by('id').first()
+                        or (meds_quiebre[0] if meds_quiebre else None)
+                    )
+                else:
+                    med_auto = (
+                        qs_no_ctrl.filter(requiere_receta=True).order_by('id').first()
+                        or qs_no_ctrl.order_by('id').first()
+                        or Medicamento.objects.filter(activo=True).order_by('id').first()
+                    )
+                if med_auto:
+                    meds_fefo = [med_auto]
+
+            for idx_f, med_fefo in enumerate(meds_fefo):
                 venc_critico = hoy + timedelta(days=12)
-                num_lote = f'SIM-FEFO-{self.pk}'
+                num_lote = f'SIM-FEFO-{self.pk}' if idx_f == 0 else f'SIM-FEFO-{self.pk}-{med_fefo.pk}'
                 lote_crit, _ = Lote.objects.update_or_create(
                     medicamento=med_fefo,
                     numero_lote=num_lote,
@@ -619,7 +701,7 @@ class EscenarioSimulacion(models.Model):
                 resumen.append(f'Lote crítico FEFO {lote_crit.numero_lote} ({med_fefo.nombre_generico}, vence en 12 días)')
 
                 # Lote vencido en Vitrina para demostrar bloqueo FEFO y Baja a Cuarentena por Q.F.
-                num_lote_venc = f'SIM-VENC-{self.pk}'
+                num_lote_venc = f'SIM-VENC-{self.pk}' if idx_f == 0 else f'SIM-VENC-{self.pk}-{med_fefo.pk}'
                 lote_venc, _ = Lote.objects.update_or_create(
                     medicamento=med_fefo,
                     numero_lote=num_lote_venc,
@@ -648,20 +730,29 @@ class EscenarioSimulacion(models.Model):
                     )
                 resumen.append(f'Lote vencido en vitrina {lote_venc.numero_lote} ({med_fefo.nombre_generico}, pendiente cuarentena)')
 
-        # 3. Simular consumo de emergencia en Carro de Paro (2 ampollas de Adrenalina por Personal Clínico)
+        # 3. Simular consumo de emergencia en Carro Clínico (seleccionado o Carro de Paro por defecto)
         if self.simular_consumo_carro:
             carro = (
-                CarroClinico.objects.filter(activo=True, tipo=CarroClinico.TipoCarro.PARO).first()
+                self.obtener_carro_incidencia()
+                or CarroClinico.objects.filter(activo=True, tipo=CarroClinico.TipoCarro.PARO).first()
                 or CarroClinico.objects.filter(activo=True).first()
             )
             if carro:
-                item = (
-                    carro.plantilla_items.filter(
-                        medicamento__nombre_generico__icontains='Adrenalina',
+                item_id = self.obtener_item_carro_incidencia_id()
+                item = None
+                if item_id:
+                    item = carro.plantilla_items.filter(
+                        pk=item_id,
                         cantidad_requerida__gt=0,
                     ).select_related('medicamento').first()
-                    or carro.plantilla_items.filter(cantidad_requerida__gt=0).select_related('medicamento').first()
-                )
+                if item is None:
+                    item = (
+                        carro.plantilla_items.filter(
+                            medicamento__nombre_generico__icontains='Adrenalina',
+                            cantidad_requerida__gt=0,
+                        ).select_related('medicamento').first()
+                        or carro.plantilla_items.filter(cantidad_requerida__gt=0).select_related('medicamento').first()
+                    )
                 if item:
                     consumir = min(2, item.cantidad_requerida)
                     item.cantidad_actual = max(0, item.cantidad_requerida - consumir)
@@ -682,6 +773,16 @@ class EscenarioSimulacion(models.Model):
                             motivo=motivo_cons,
                             paciente_atendido='Caso Simulado de Urgencia',
                             personal_clinico=clinico,
+                        )
+                    med_carro_label = f'{item.medicamento.nombre_generico} {item.medicamento.concentracion}'
+                    msg_carro = f'Consumo de emergencia (-{consumir}) en {carro.nombre}: pendiente reposición y sellado — Escenario "{self.nombre}".'
+                    if not AlertaSistema.objects.filter(tipo='carro_clinico', medicamento=med_carro_label, ubicacion=carro.nombre, leida=False).exists():
+                        AlertaSistema.objects.create(
+                            tipo='carro_clinico',
+                            nivel='CRITICO',
+                            medicamento=med_carro_label,
+                            ubicacion=carro.nombre,
+                            mensaje=msg_carro,
                         )
                     resumen.append(
                         f'Consumo en {carro.nombre}: -{consumir} {item.medicamento.nombre_generico} por {clinico.get_full_name() or clinico.username} (Precinto Roto — Pendiente Resellado)'

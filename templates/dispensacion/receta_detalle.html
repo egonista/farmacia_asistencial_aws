@@ -186,7 +186,7 @@
                         {% endif %}
                     </div>
                     <div class="d-flex align-items-center gap-2">
-                        <span class="small">Prescrito: <strong>{{ item.detalle.cantidad_prescrita }}</strong> | Dispensado: <strong>{{ item.detalle.cantidad_dispensada }}</strong> | Pendiente: <strong class="text-danger">{{ item.detalle.cantidad_pendiente }}</strong></span>
+                        <span class="small">Prescrito: <strong>{{ item.detalle.cantidad_prescrita }}</strong> | Dispensado: <strong>{{ item.detalle.cantidad_dispensada }}</strong> | Pendiente: <strong class="text-danger">{{ item.detalle.cantidad_pendiente }}</strong> <span class="text-muted">{{ item.detalle.medicamento.unidad_medida_plural }}</span></span>
                         {% if user.rol == 'admin' and item.detalle.cantidad_dispensada == 0 and receta.estado == 'pendiente' %}
                         <form method="post" class="m-0"
                               data-confirm="¿Quitar {{ item.detalle.medicamento.nombre_generico }} de esta receta?"
@@ -218,7 +218,7 @@
                             <tr class="{% if forloop.first %}table-success{% endif %}">
                                 <td><code>{{ l.numero_lote }}</code></td>
                                 <td>{{ l.ubicacion.nombre }}</td>
-                                <td class="fw-bold">{{ l.cantidad_actual }}</td>
+                                <td class="fw-bold text-nowrap">{{ l.cantidad_actual }} <span class="small fw-normal text-muted">{{ item.detalle.medicamento.unidad_medida_plural }}</span></td>
                                 <td>{{ l.fecha_vencimiento|date:"d/m/Y" }}</td>
                                 <td>{{ l.dias_para_vencer }}d</td>
                                 <td>{% if forloop.first %}<span class="fefo-indicator fefo-first">✓ Preseleccionado FEFO</span>{% else %}<span class="small text-muted">Alternativo</span>{% endif %}</td>
@@ -266,7 +266,7 @@
                             <tr>
                                 <td class="small text-nowrap">{{ ent.dispensacion.fecha|date:"d/m/Y H:i" }}</td>
                                 <td class="small"><strong>{{ ent.detalle_receta.medicamento.nombre_generico }}</strong> {{ ent.detalle_receta.medicamento.concentracion }}</td>
-                                <td class="fw-bold small">{{ ent.cantidad }} unid.</td>
+                                <td class="fw-bold small text-nowrap">{{ ent.cantidad }} {{ ent.detalle_receta.medicamento.unidad_medida_plural }}</td>
                                 <td><code>{{ ent.lote.numero_lote }}</code></td>
                                 <td class="small">
                                     {% if ent.dispensacion.retiro_tercero and ent.dispensacion.tercero_autorizado %}

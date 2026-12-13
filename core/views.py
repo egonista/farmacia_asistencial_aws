@@ -427,19 +427,23 @@ def dashboard(request):
     motivo='El Personal Clínico no está autorizado para consultar ni gestionar el padrón de pacientes.'
 )
 def paciente_list(request):
-    """Lista de pacientes con búsqueda y su programa GES/patología activo."""
+    """Lista de pacientes con búsqueda, filtro de inactivos (Admin/Q.F.) y programa GES activo."""
     from django.db.models import Prefetch
     from ges.models import InscripcionGES
     query = request.GET.get('q', '').strip()
+    estado = request.GET.get('estado', '').strip()
+    puede_ver_inactivos = request.user.rol in ('admin', 'quimico')
+    mostrar_inactivos = puede_ver_inactivos and estado == 'todos'
     escenario_activo = EscenarioSimulacion.obtener_activo()
 
-    pacientes = Paciente.objects.filter(activo=True).prefetch_related(
+    base_qs = Paciente.objects.all() if mostrar_inactivos else Paciente.objects.filter(activo=True)
+    pacientes = base_qs.prefetch_related(
         Prefetch(
             'inscripciones_ges',
             queryset=InscripcionGES.objects.filter(activa=True).select_related('patologia'),
             to_attr='programas_ges_activos'
         ),
-    )
+    ).order_by('-activo', 'apellido_paterno', 'apellido_materno', 'nombres')
     escenario_sin_pacientes = False
     if escenario_activo is not None:
         pacientes = pacientes.filter(
@@ -457,6 +461,8 @@ def paciente_list(request):
     return render(request, 'core/paciente_list.html', {
         'pacientes': pacientes,
         'query': query,
+        'estado': estado,
+        'mostrar_inactivos': mostrar_inactivos,
         'escenario_sin_pacientes': escenario_sin_pacientes,
     })
 
@@ -559,42 +565,82 @@ def paciente_crear(request):
     motivo='El Personal Clínico no está autorizado para acceder a fichas de pacientes ni historial de recetas.'
 )
 def paciente_detalle(request, pk):
-    """Detalle de un paciente con edición de ficha, inscripción GES e historial de recetas."""
-    from ges.models import PatologiaGES, InscripcionGES
+    """Detalle de un paciente con CRUD completo según RBAC, gestión GES e historial de recetas."""
+    from django.db.models import Exists, OuterRef
+    from ges.models import PatologiaGES, InscripcionGES, CuotaGES
+    from controlados.models import LibroControlados
+
     paciente = get_object_or_404(Paciente, pk=pk)
+    sexos_choices = Paciente._meta.get_field('sexo').choices
+    sexos_validos = {codigo for codigo, _ in sexos_choices}
 
     if request.method == 'POST':
         if request.user.rol not in ('admin', 'quimico'):
             return denegar_acceso(
                 request,
-                motivo='Solo el Administrador o el Químico Farmacéutico pueden editar fichas de pacientes o acreditar garantías GES.',
+                motivo='Solo el Administrador o el Químico Farmacéutico pueden editar fichas de pacientes o gestionar garantías GES.',
                 roles_autorizados=('admin', 'quimico')
             )
-        accion = request.POST.get('accion')
+        accion = (request.POST.get('accion') or '').strip()
+
         if accion == 'editar_paciente':
             previsiones_validas = {codigo for codigo, _ in Paciente.Prevision.choices}
-            prevision_nueva = request.POST.get('prevision', paciente.prevision)
-            tercero_rut_raw = request.POST.get('tercero_autorizado_rut', '').strip()
+            prevision_nueva = (request.POST.get('prevision') or paciente.prevision).strip()
+            sexo_nuevo = (request.POST.get('sexo') or paciente.sexo).strip()
+            fecha_nac_raw = (request.POST.get('fecha_nacimiento') or '').strip()
+            nombres_n = (request.POST.get('nombres') or '').strip()
+            ap_pat_n = (request.POST.get('apellido_paterno') or '').strip()
+            ap_mat_n = (request.POST.get('apellido_materno') or '').strip()
+            tercero_rut_raw = (request.POST.get('tercero_autorizado_rut') or '').strip()
+
+            if not all([nombres_n, ap_pat_n, ap_mat_n]):
+                messages.error(request, 'Nombres y apellidos son obligatorios.')
+                return redirect('core:paciente_detalle', pk=paciente.pk)
             if tercero_rut_raw and not validar_rut(tercero_rut_raw):
                 messages.error(request, 'El RUT del tercero autorizado no es válido.')
                 return redirect('core:paciente_detalle', pk=paciente.pk)
-            paciente.nombres = request.POST.get('nombres', paciente.nombres).strip()
-            paciente.apellido_paterno = request.POST.get('apellido_paterno', paciente.apellido_paterno).strip()
-            paciente.apellido_materno = request.POST.get('apellido_materno', paciente.apellido_materno).strip()
-            paciente.telefono = request.POST.get('telefono', paciente.telefono).strip()
-            paciente.direccion = request.POST.get('direccion', paciente.direccion).strip()
+
+            fecha_nac_val = paciente.fecha_nacimiento
+            if fecha_nac_raw:
+                try:
+                    fecha_nac_val = date.fromisoformat(fecha_nac_raw)
+                except ValueError:
+                    messages.error(request, 'La fecha de nacimiento no tiene un formato válido (AAAA-MM-DD).')
+                    return redirect('core:paciente_detalle', pk=paciente.pk)
+
+            anterior = {
+                'nombre': paciente.nombre_completo,
+                'prevision': paciente.prevision,
+                'sexo': paciente.sexo,
+                'cronico': paciente.cronico,
+            }
+            paciente.nombres = nombres_n
+            paciente.apellido_paterno = ap_pat_n
+            paciente.apellido_materno = ap_mat_n
+            paciente.fecha_nacimiento = fecha_nac_val
+            if sexo_nuevo in sexos_validos:
+                paciente.sexo = sexo_nuevo
+            paciente.telefono = (request.POST.get('telefono') or '').strip()
+            paciente.email = (request.POST.get('email') or '').strip()
+            paciente.direccion = (request.POST.get('direccion') or '').strip()
             if prevision_nueva in previsiones_validas:
                 paciente.prevision = prevision_nueva
             paciente.cronico = request.POST.get('cronico') == 'on'
-            paciente.tercero_autorizado_nombre = request.POST.get('tercero_autorizado_nombre', '').strip()
+            paciente.tercero_autorizado_nombre = (request.POST.get('tercero_autorizado_nombre') or '').strip()
             paciente.tercero_autorizado_rut = formatear_rut(tercero_rut_raw) if tercero_rut_raw else ''
-            paciente.tercero_autorizado_parentesco = request.POST.get('tercero_autorizado_parentesco', '').strip()
+            paciente.tercero_autorizado_parentesco = (request.POST.get('tercero_autorizado_parentesco') or '').strip()
             paciente.save()
             registrar_auditoria(
                 request.user,
                 'Actualización de Ficha Clínica de Paciente',
                 f'Paciente {paciente.rut}',
-                valores_nuevos={'nombre': paciente.nombre_completo, 'prevision': paciente.prevision, 'cronico': paciente.cronico}
+                valores_anteriores=anterior,
+                valores_nuevos={
+                    'nombre': paciente.nombre_completo,
+                    'prevision': paciente.prevision,
+                    'sexo': paciente.sexo,
+                    'cronico': paciente.cronico,
+                }
             )
             messages.success(request, 'Ficha del paciente actualizada correctamente.')
             return redirect('core:paciente_detalle', pk=paciente.pk)
@@ -606,21 +652,32 @@ def paciente_detalle(request, pk):
                 messages.error(request, 'Debe seleccionar una patología GES válida.')
                 return redirect('core:paciente_detalle', pk=paciente.pk)
             pat = get_object_or_404(PatologiaGES, pk=int(pat_id_raw), activa=True)
+            fecha_ini_raw = (request.POST.get('fecha_inicio_periodo') or '').strip()
+            fecha_fin_raw = (request.POST.get('fecha_fin_periodo') or '').strip()
+            try:
+                fecha_ini = date.fromisoformat(fecha_ini_raw) if fecha_ini_raw else hoy
+                fecha_fin = date.fromisoformat(fecha_fin_raw) if fecha_fin_raw else (fecha_ini + timedelta(days=365))
+            except ValueError:
+                messages.error(request, 'Las fechas del período GES no tienen un formato válido.')
+                return redirect('core:paciente_detalle', pk=paciente.pk)
+            if fecha_fin < fecha_ini:
+                messages.error(request, 'La fecha de término del período GES no puede ser anterior al inicio.')
+                return redirect('core:paciente_detalle', pk=paciente.pk)
+
             insc, created = InscripcionGES.objects.get_or_create(
                 paciente=paciente,
                 patologia=pat,
                 defaults={
                     'fecha_inscripcion': hoy,
-                    'fecha_inicio_periodo': hoy,
-                    'fecha_fin_periodo': hoy + timedelta(days=365),
+                    'fecha_inicio_periodo': fecha_ini,
+                    'fecha_fin_periodo': fecha_fin,
                     'activa': True,
                 }
             )
             if not created:
                 insc.activa = True
-                if insc.fecha_fin_periodo < hoy:
-                    insc.fecha_inicio_periodo = hoy
-                    insc.fecha_fin_periodo = hoy + timedelta(days=365)
+                insc.fecha_inicio_periodo = fecha_ini
+                insc.fecha_fin_periodo = fecha_fin
                 insc.save()
             registrar_auditoria(
                 request.user,
@@ -631,15 +688,137 @@ def paciente_detalle(request, pk):
             messages.success(request, f'Paciente acreditado en {pat.nombre} (GES/AUGE).')
             return redirect('core:paciente_detalle', pk=paciente.pk)
 
+        elif accion == 'gestionar_ges':
+            insc_id_raw = (request.POST.get('inscripcion_id') or '').strip()
+            subaccion = (request.POST.get('subaccion') or '').strip()
+            if not insc_id_raw.isdigit():
+                messages.error(request, 'Inscripción GES no válida.')
+                return redirect('core:paciente_detalle', pk=paciente.pk)
+            insc = get_object_or_404(
+                InscripcionGES.objects.select_related('patologia'),
+                pk=int(insc_id_raw),
+                paciente=paciente,
+            )
+            hoy = date.today()
+            if subaccion == 'toggle_estado':
+                insc.activa = not insc.activa
+                insc.save(update_fields=['activa'])
+                estado_txt = 'reactivada' if insc.activa else 'suspendida'
+                registrar_auditoria(
+                    request.user,
+                    'Actualización de Estado GES/AUGE',
+                    f'{paciente.rut} - {insc.patologia.codigo}',
+                    valores_nuevos={'activa': insc.activa},
+                )
+                messages.success(request, f'Garantía [{insc.patologia.codigo}] {estado_txt}.')
+            elif subaccion == 'renovar':
+                insc.fecha_inicio_periodo = hoy
+                insc.fecha_fin_periodo = hoy + timedelta(days=365)
+                insc.activa = True
+                insc.save(update_fields=['fecha_inicio_periodo', 'fecha_fin_periodo', 'activa'])
+                registrar_auditoria(
+                    request.user,
+                    'Renovación de Período GES/AUGE',
+                    f'{paciente.rut} - {insc.patologia.codigo}',
+                    valores_nuevos={'fecha_fin_periodo': insc.fecha_fin_periodo.strftime('%d/%m/%Y')},
+                )
+                messages.success(request, f'Período GES [{insc.patologia.codigo}] renovado por 1 año.')
+            elif subaccion == 'eliminar':
+                if CuotaGES.objects.filter(inscripcion=insc).exists():
+                    messages.error(
+                        request,
+                        f'No se puede quitar [{insc.patologia.codigo}] porque ya tiene cuotas entregadas. Suspéndala en su lugar.'
+                    )
+                else:
+                    cod = insc.patologia.codigo
+                    nom = insc.patologia.nombre
+                    insc.delete()
+                    registrar_auditoria(
+                        request.user,
+                        'Eliminación de Inscripción GES sin Cuotas',
+                        f'{paciente.rut} - {cod} ({nom})',
+                        valores_anteriores={'patologia': cod},
+                    )
+                    messages.success(request, f'Inscripción GES [{cod}] eliminada de la ficha.')
+            return redirect('core:paciente_detalle', pk=paciente.pk)
+
+        elif accion == 'toggle_activo_paciente':
+            paciente.activo = not paciente.activo
+            paciente.save(update_fields=['activo'])
+            esc_act = EscenarioSimulacion.obtener_activo()
+            if esc_act and esc_act.pacientes.filter(pk=paciente.pk).exists():
+                esc_act.marcar_actualizado()
+            accion_txt = 'Reactivación de Ficha de Paciente' if paciente.activo else 'Egreso / Desactivación de Ficha de Paciente'
+            registrar_auditoria(
+                request.user,
+                accion_txt,
+                f'Paciente {paciente.rut} ({paciente.nombre_completo})',
+                valores_nuevos={'activo': paciente.activo},
+            )
+            if paciente.activo:
+                messages.success(request, f'Ficha de {paciente.nombre_completo} reactivada en el padrón.')
+            else:
+                messages.warning(request, f'Ficha de {paciente.nombre_completo} desactivada (egreso del padrón, historial preservado).')
+            return redirect('core:paciente_detalle', pk=paciente.pk)
+
+        elif accion == 'eliminar_paciente':
+            if request.user.rol != 'admin':
+                return denegar_acceso(
+                    request,
+                    motivo='Solo el Administrador (Docente) puede eliminar físicamente una ficha sin historial clínico.',
+                    roles_autorizados=('admin',)
+                )
+            tiene_hist = (
+                paciente.recetas.exists()
+                or CuotaGES.objects.filter(inscripcion__paciente=paciente).exists()
+                or LibroControlados.objects.filter(paciente=paciente).exists()
+            )
+            if tiene_hist:
+                messages.error(
+                    request,
+                    'No se puede eliminar físicamente esta ficha porque posee recetas, cuotas GES o registros controlados (Ley 20.584). Use "Desactivar Ficha".'
+                )
+                return redirect('core:paciente_detalle', pk=paciente.pk)
+            rut_del = paciente.rut
+            nom_del = paciente.nombre_completo
+            esc_act = EscenarioSimulacion.obtener_activo()
+            estaba_en_act = esc_act is not None and esc_act.pacientes.filter(pk=paciente.pk).exists()
+            paciente.delete()
+            if estaba_en_act:
+                esc_act.marcar_actualizado()
+            registrar_auditoria(
+                request.user,
+                'Eliminación Física de Ficha de Paciente (Sin Historial)',
+                f'Paciente {rut_del} ({nom_del})',
+                valores_anteriores={'rut': rut_del, 'nombre': nom_del},
+            )
+            messages.success(request, f'Ficha de {nom_del} ({rut_del}) eliminada definitivamente.')
+            return redirect('core:paciente_list')
+
     recetas = paciente.recetas.all()[:20]
-    inscripciones_ges = paciente.inscripciones_ges.filter(activa=True).select_related('patologia')
-    patologias_ges = PatologiaGES.objects.filter(activa=True)
+    inscripciones_ges = (
+        paciente.inscripciones_ges.select_related('patologia')
+        .annotate(tiene_cuotas=Exists(CuotaGES.objects.filter(inscripcion=OuterRef('pk'))))
+        .order_by('-activa', 'patologia__codigo')
+    )
+    patologias_ges = PatologiaGES.objects.filter(activa=True).order_by('codigo')
+    tiene_historial_clinico = (
+        paciente.recetas.exists()
+        or CuotaGES.objects.filter(inscripcion__paciente=paciente).exists()
+        or LibroControlados.objects.filter(paciente=paciente).exists()
+    )
+    hoy = date.today()
     return render(request, 'core/paciente_detalle.html', {
         'paciente': paciente,
         'recetas': recetas,
         'inscripciones_ges': inscripciones_ges,
         'patologias_ges': patologias_ges,
         'previsiones': Paciente.Prevision.choices,
+        'sexos': sexos_choices,
+        'tiene_historial_clinico': tiene_historial_clinico,
+        'hoy_iso': hoy.isoformat(),
+        'fin_ges_iso': (hoy + timedelta(days=365)).isoformat(),
+        'abrir_editar': request.GET.get('editar') == '1',
     })
 
 
@@ -2261,10 +2440,115 @@ def api_simulacion_estado(request):
     return resp
 
 
+@login_required
+def api_alertas_marcar_leidas(request):
+    """Marca una alerta o todas las alertas no leídas visibles para el rol actual como leídas."""
+    if request.method != 'POST':
+        return JsonResponse({'ok': False, 'error': 'Método no permitido.'}, status=405)
+
+    payload = _parse_ajax_payload(request)
+    alerta_id_raw = str(payload.get('alerta_id', '')).strip()
+
+    qs = AlertaSistema.objects.filter(leida=False)
+    if getattr(request.user, 'rol', None) == Usuario.Rol.PERSONAL_CLINICO:
+        qs = qs.filter(tipo='carro_clinico')
+
+    if alerta_id_raw.isdigit():
+        qs.filter(pk=int(alerta_id_raw)).update(leida=True)
+    else:
+        qs.update(leida=True)
+
+    restantes_qs = AlertaSistema.objects.filter(leida=False)
+    if getattr(request.user, 'rol', None) == Usuario.Rol.PERSONAL_CLINICO:
+        restantes_qs = restantes_qs.filter(tipo='carro_clinico')
+
+    return JsonResponse({'ok': True, 'restantes': restantes_qs.count()})
+
+
+def _extraer_ids_post(post_data, campo_lista, campo_legacy=None):
+    """Extrae una lista deduplicada de IDs enteros positivos desde request.POST."""
+    valores = list(post_data.getlist(campo_lista))
+    if campo_legacy:
+        val_legacy = (post_data.get(campo_legacy) or '').strip()
+        if val_legacy:
+            valores.append(val_legacy)
+    ids = []
+    vistos = set()
+    for v in valores:
+        s = str(v).strip()
+        if s.isdigit():
+            num = int(s)
+            if num > 0 and num not in vistos:
+                vistos.add(num)
+                ids.append(num)
+    return ids
+
+
+def _extraer_config_incidencias(post_data, es_incidencias):
+    """Valida y normaliza todas las incidencias automáticas seleccionadas en el formulario."""
+    from carros_clinicos.models import CarroClinico, PlantillaItemCarro
+
+    simular_quiebre = (post_data.get('simular_quiebre') == 'on') if es_incidencias else False
+    simular_alerta_fefo = (post_data.get('simular_alerta_fefo') == 'on') if es_incidencias else False
+    simular_consumo_carro = (post_data.get('simular_consumo_carro') == 'on') if es_incidencias else False
+
+    meds_quiebre = []
+    if simular_quiebre:
+        q_ids = _extraer_ids_post(post_data, 'medicamentos_quiebre', 'medicamento_quiebre')
+        if q_ids:
+            mapa_q = {m.pk: m for m in Medicamento.objects.filter(pk__in=q_ids, activo=True)}
+            meds_quiebre = [mapa_q[mid] for mid in q_ids if mid in mapa_q]
+    medicamento_quiebre = meds_quiebre[0] if meds_quiebre else None
+
+    meds_fefo_ids = []
+    if simular_alerta_fefo:
+        f_ids = _extraer_ids_post(post_data, 'medicamentos_fefo')
+        if f_ids:
+            activos_f = set(Medicamento.objects.filter(pk__in=f_ids, activo=True).values_list('id', flat=True))
+            meds_fefo_ids = [mid for mid in f_ids if mid in activos_f]
+
+    carro_id = None
+    carro_item_id = None
+    if simular_consumo_carro:
+        carro_raw = (post_data.get('carro_incidencia') or '').strip()
+        if carro_raw.isdigit():
+            carro_obj = CarroClinico.objects.filter(pk=int(carro_raw), activo=True).first()
+            if carro_obj:
+                carro_id = carro_obj.pk
+                item_raw = (post_data.get('carro_item_incidencia') or '').strip()
+                if item_raw.isdigit():
+                    item_obj = PlantillaItemCarro.objects.filter(
+                        pk=int(item_raw),
+                        carro=carro_obj,
+                        cantidad_requerida__gt=0,
+                    ).first()
+                    if item_obj:
+                        carro_item_id = item_obj.pk
+
+    config_incidencias = {}
+    if meds_quiebre:
+        config_incidencias['medicamentos_quiebre_ids'] = [m.pk for m in meds_quiebre]
+    if meds_fefo_ids:
+        config_incidencias['medicamentos_fefo_ids'] = meds_fefo_ids
+    if carro_id:
+        config_incidencias['carro_id'] = carro_id
+    if carro_item_id:
+        config_incidencias['carro_item_id'] = carro_item_id
+
+    return (
+        simular_quiebre,
+        medicamento_quiebre,
+        simular_alerta_fefo,
+        simular_consumo_carro,
+        config_incidencias,
+    )
+
+
 def _contexto_formulario_escenario(escenario=None, form_data=None):
-    """Prepara pacientes, recetas, medicamentos, médicos, GES y selecciones para el formulario de escenarios."""
+    """Prepara pacientes, recetas, medicamentos, carros, médicos, GES y selecciones para el formulario de escenarios."""
     from django.db.models import Prefetch
     from ges.models import InscripcionGES, PatologiaGES
+    from carros_clinicos.models import CarroClinico, PlantillaItemCarro
 
     pacientes = Paciente.objects.filter(activo=True).prefetch_related(
         Prefetch(
@@ -2283,6 +2567,19 @@ def _contexto_formulario_escenario(escenario=None, form_data=None):
     medicamentos_arsenal = Medicamento.objects.filter(activo=True).order_by('nombre_generico')
     medicos_habilitados = MedicoPrescriptor.objects.filter(habilitado=True).order_by('apellido_paterno')
     patologias_ges = PatologiaGES.objects.filter(activa=True).order_by('codigo')
+    carros_clinicos_activos = list(
+        CarroClinico.objects.filter(activo=True)
+        .prefetch_related(
+            Prefetch(
+                'plantilla_items',
+                queryset=PlantillaItemCarro.objects.filter(cantidad_requerida__gt=0)
+                .select_related('medicamento')
+                .order_by('medicamento__nombre_generico'),
+                to_attr='items_disponibles',
+            )
+        )
+        .order_by('tipo', 'nombre')
+    )
 
     if form_data is not None:
         selected_pacientes_ids = {int(x) for x in form_data.getlist('pacientes') if str(x).isdigit()}
@@ -2294,10 +2591,15 @@ def _contexto_formulario_escenario(escenario=None, form_data=None):
         mostrar_consigna_val = form_data.get('mostrar_consigna_a_estudiantes') == 'on'
         activo_val = form_data.get('activo') == 'on'
         simular_quiebre_val = form_data.get('simular_quiebre') == 'on'
-        med_quiebre_raw = form_data.get('medicamento_quiebre', '')
-        medicamento_quiebre_id = int(med_quiebre_raw) if str(med_quiebre_raw).isdigit() else None
+        medicamentos_quiebre_ids = _extraer_ids_post(form_data, 'medicamentos_quiebre', 'medicamento_quiebre')
+        medicamento_quiebre_id = medicamentos_quiebre_ids[0] if medicamentos_quiebre_ids else None
         simular_alerta_fefo_val = form_data.get('simular_alerta_fefo') == 'on'
+        medicamentos_fefo_ids = _extraer_ids_post(form_data, 'medicamentos_fefo')
         simular_consumo_carro_val = form_data.get('simular_consumo_carro') == 'on'
+        carro_raw = (form_data.get('carro_incidencia') or '').strip()
+        carro_incidencia_id = int(carro_raw) if carro_raw.isdigit() else None
+        item_raw = (form_data.get('carro_item_incidencia') or '').strip()
+        carro_item_incidencia_id = int(item_raw) if item_raw.isdigit() else None
     elif escenario is not None:
         selected_pacientes_ids = set(escenario.pacientes.values_list('id', flat=True))
         selected_recetas_ids = set(escenario.recetas.values_list('id', flat=True))
@@ -2308,9 +2610,13 @@ def _contexto_formulario_escenario(escenario=None, form_data=None):
         mostrar_consigna_val = escenario.mostrar_consigna_a_estudiantes
         activo_val = escenario.activo
         simular_quiebre_val = escenario.simular_quiebre
-        medicamento_quiebre_id = escenario.medicamento_quiebre_id
+        medicamentos_quiebre_ids = escenario.obtener_ids_medicamentos_quiebre()
+        medicamento_quiebre_id = medicamentos_quiebre_ids[0] if medicamentos_quiebre_ids else None
         simular_alerta_fefo_val = escenario.simular_alerta_fefo
+        medicamentos_fefo_ids = escenario.obtener_ids_medicamentos_fefo()
         simular_consumo_carro_val = escenario.simular_consumo_carro
+        carro_incidencia_id = escenario.obtener_carro_incidencia_id()
+        carro_item_incidencia_id = escenario.obtener_item_carro_incidencia_id()
     else:
         selected_pacientes_ids = set()
         selected_recetas_ids = set()
@@ -2321,9 +2627,13 @@ def _contexto_formulario_escenario(escenario=None, form_data=None):
         mostrar_consigna_val = True
         activo_val = False
         simular_quiebre_val = False
+        medicamentos_quiebre_ids = []
         medicamento_quiebre_id = None
         simular_alerta_fefo_val = False
+        medicamentos_fefo_ids = []
         simular_consumo_carro_val = False
+        carro_incidencia_id = None
+        carro_item_incidencia_id = None
 
     return {
         'escenario': escenario,
@@ -2333,6 +2643,7 @@ def _contexto_formulario_escenario(escenario=None, form_data=None):
         'medicamentos_arsenal': medicamentos_arsenal,
         'medicos_habilitados': medicos_habilitados,
         'patologias_ges': patologias_ges,
+        'carros_clinicos_activos': carros_clinicos_activos,
         'previsiones': Paciente.Prevision.choices,
         'tipos_receta': Receta.TipoReceta.choices,
         'modalidades': EscenarioSimulacion.Modalidad.choices,
@@ -2346,8 +2657,12 @@ def _contexto_formulario_escenario(escenario=None, form_data=None):
         'activo_val': activo_val,
         'simular_quiebre_val': simular_quiebre_val,
         'medicamento_quiebre_id': medicamento_quiebre_id,
+        'medicamentos_quiebre_ids': medicamentos_quiebre_ids,
         'simular_alerta_fefo_val': simular_alerta_fefo_val,
+        'medicamentos_fefo_ids': medicamentos_fefo_ids,
         'simular_consumo_carro_val': simular_consumo_carro_val,
+        'carro_incidencia_id': carro_incidencia_id,
+        'carro_item_incidencia_id': carro_item_incidencia_id,
     }
 
 
@@ -2357,7 +2672,9 @@ def _contexto_formulario_escenario(escenario=None, form_data=None):
 )
 def escenario_list(request):
     """Listado de escenarios de simulación (evaluaciones / talleres docentes)."""
-    escenarios = (
+    from carros_clinicos.models import CarroClinico
+
+    escenarios = list(
         EscenarioSimulacion.objects.select_related('creado_por', 'medicamento_quiebre')
         .annotate(
             total_pacientes=Count('pacientes', distinct=True),
@@ -2365,6 +2682,22 @@ def escenario_list(request):
         )
         .order_by('-activo', '-fecha_creacion', 'nombre')
     )
+    meds_mapa = {
+        m.pk: m.nombre_generico
+        for m in Medicamento.objects.filter(activo=True).only('id', 'nombre_generico')
+    }
+    carros_mapa = {
+        c.pk: c.nombre
+        for c in CarroClinico.objects.filter(activo=True).only('id', 'nombre')
+    }
+    for esc in escenarios:
+        q_ids = esc.obtener_ids_medicamentos_quiebre()
+        f_ids = esc.obtener_ids_medicamentos_fefo()
+        c_id = esc.obtener_carro_incidencia_id()
+        esc.resumen_quiebre_nombres = ', '.join(meds_mapa[i] for i in q_ids if i in meds_mapa)
+        esc.resumen_fefo_nombres = ', '.join(meds_mapa[i] for i in f_ids if i in meds_mapa)
+        esc.resumen_carro_nombre = carros_mapa.get(c_id, '') if c_id else ''
+
     medicamentos_activos = Medicamento.objects.filter(activo=True).order_by('nombre_generico')
     medicos_habilitados = MedicoPrescriptor.objects.filter(habilitado=True).order_by('apellido_paterno')
     return render(request, 'core/escenario_list.html', {
@@ -2404,15 +2737,13 @@ def escenario_crear(request):
             modalidad = EscenarioSimulacion.Modalidad.LIBRE
 
         es_incidencias = modalidad == EscenarioSimulacion.Modalidad.INCIDENCIAS
-        simular_quiebre = simular_quiebre_raw if es_incidencias else False
-        med_quiebre_raw = request.POST.get('medicamento_quiebre', '').strip()
-        medicamento_quiebre = (
-            Medicamento.objects.filter(pk=int(med_quiebre_raw), activo=True).first()
-            if simular_quiebre and med_quiebre_raw.isdigit()
-            else None
-        )
-        simular_alerta_fefo = simular_alerta_fefo_raw if es_incidencias else False
-        simular_consumo_carro = simular_consumo_carro_raw if es_incidencias else False
+        (
+            simular_quiebre,
+            medicamento_quiebre,
+            simular_alerta_fefo,
+            simular_consumo_carro,
+            config_incidencias,
+        ) = _extraer_config_incidencias(request.POST, es_incidencias)
 
         if not nombre:
             messages.error(request, 'El nombre del escenario es obligatorio.')
@@ -2423,7 +2754,7 @@ def escenario_crear(request):
             return render(request, 'core/escenario_form.html', _contexto_formulario_escenario(form_data=request.POST))
 
         if simular_quiebre and medicamento_quiebre is None:
-            messages.error(request, 'Seleccione un fármaco del arsenal para simular el quiebre de stock.')
+            messages.error(request, 'Seleccione al menos un fármaco del arsenal para simular el quiebre de stock.')
             return render(request, 'core/escenario_form.html', _contexto_formulario_escenario(form_data=request.POST))
 
         incidencias_aplicadas = []
@@ -2441,6 +2772,7 @@ def escenario_crear(request):
                 medicamento_quiebre=medicamento_quiebre,
                 simular_alerta_fefo=simular_alerta_fefo,
                 simular_consumo_carro=simular_consumo_carro,
+                config_incidencias=config_incidencias,
             )
             escenario.pacientes.set(Paciente.objects.filter(id__in=paciente_ids))
             escenario.recetas.set(Receta.objects.filter(id__in=receta_ids))
@@ -2498,15 +2830,13 @@ def escenario_editar(request, pk):
             modalidad = EscenarioSimulacion.Modalidad.LIBRE
 
         es_incidencias = modalidad == EscenarioSimulacion.Modalidad.INCIDENCIAS
-        simular_quiebre = simular_quiebre_raw if es_incidencias else False
-        med_quiebre_raw = request.POST.get('medicamento_quiebre', '').strip()
-        medicamento_quiebre = (
-            Medicamento.objects.filter(pk=int(med_quiebre_raw), activo=True).first()
-            if simular_quiebre and med_quiebre_raw.isdigit()
-            else None
-        )
-        simular_alerta_fefo = simular_alerta_fefo_raw if es_incidencias else False
-        simular_consumo_carro = simular_consumo_carro_raw if es_incidencias else False
+        (
+            simular_quiebre,
+            medicamento_quiebre,
+            simular_alerta_fefo,
+            simular_consumo_carro,
+            config_incidencias,
+        ) = _extraer_config_incidencias(request.POST, es_incidencias)
 
         if not nombre:
             messages.error(request, 'El nombre del escenario es obligatorio.')
@@ -2525,7 +2855,7 @@ def escenario_editar(request, pk):
             )
 
         if simular_quiebre and medicamento_quiebre is None:
-            messages.error(request, 'Seleccione un fármaco del arsenal para simular el quiebre de stock.')
+            messages.error(request, 'Seleccione al menos un fármaco del arsenal para simular el quiebre de stock.')
             return render(
                 request,
                 'core/escenario_form.html',
@@ -2535,6 +2865,24 @@ def escenario_editar(request, pk):
         incidencias_aplicadas = []
         with transaction.atomic():
             era_activo = escenario.activo
+            incidencias_prev = (
+                escenario.modalidad,
+                escenario.simular_quiebre,
+                escenario.medicamento_quiebre_id,
+                escenario.simular_alerta_fefo,
+                escenario.simular_consumo_carro,
+                escenario.config_incidencias or {},
+            )
+            incidencias_nuevas = (
+                modalidad,
+                simular_quiebre,
+                medicamento_quiebre.pk if medicamento_quiebre else None,
+                simular_alerta_fefo,
+                simular_consumo_carro,
+                config_incidencias,
+            )
+            incidencias_cambiaron = incidencias_prev != incidencias_nuevas
+
             estado_anterior = {
                 'nombre': escenario.nombre,
                 'modalidad': escenario.modalidad,
@@ -2551,18 +2899,19 @@ def escenario_editar(request, pk):
             escenario.medicamento_quiebre = medicamento_quiebre
             escenario.simular_alerta_fefo = simular_alerta_fefo
             escenario.simular_consumo_carro = simular_consumo_carro
+            escenario.config_incidencias = config_incidencias
             escenario.actualizado_en = timezone.now()
             escenario.save(update_fields=[
                 'nombre', 'descripcion', 'modalidad', 'consignas_personalizadas',
                 'mostrar_consigna_a_estudiantes', 'simular_quiebre', 'medicamento_quiebre',
-                'simular_alerta_fefo', 'simular_consumo_carro', 'actualizado_en'
+                'simular_alerta_fefo', 'simular_consumo_carro', 'config_incidencias', 'actualizado_en'
             ])
             escenario.pacientes.set(Paciente.objects.filter(id__in=paciente_ids))
             escenario.recetas.set(Receta.objects.filter(id__in=receta_ids))
 
             if activar_al_guardar:
                 escenario.activar()
-                if not era_activo:
+                if (not era_activo) or incidencias_cambiaron:
                     incidencias_aplicadas = escenario.aplicar_incidencias(request.user)
             elif era_activo and not activar_al_guardar:
                 escenario.activo = False
@@ -2694,6 +3043,7 @@ def escenario_duplicar(request, pk):
             medicamento_quiebre=origen.medicamento_quiebre,
             simular_alerta_fefo=origen.simular_alerta_fefo,
             simular_consumo_carro=origen.simular_consumo_carro,
+            config_incidencias=dict(origen.config_incidencias or {}),
         )
         copia.pacientes.set(origen.pacientes.all())
         copia.recetas.set(origen.recetas.all())

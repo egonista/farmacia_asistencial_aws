@@ -290,7 +290,7 @@
                         <span class="fw-bold {% if d.medicamento.en_quiebre %}text-danger{% else %}text-success{% endif %}">
                             {{ d.medicamento.stock_total }}
                         </span>
-                        <span class="text-muted">/ Mín: {{ d.medicamento.stock_minimo }}</span>
+                        <span class="text-muted">/ Mín: {{ d.medicamento.stock_minimo }} {{ d.medicamento.unidad_medida_plural }}</span>
                     </td>
                     <td>
                         {% if orden.estado == 'pendiente' %}
@@ -298,17 +298,21 @@
                             {% csrf_token %}
                             <input type="hidden" name="accion" value="actualizar_item">
                             <input type="hidden" name="detalle_id" value="{{ d.id }}">
-                            <input type="number" name="cantidad_solicitada" class="form-control form-control-sm fw-bold" value="{{ d.cantidad_solicitada }}" min="1" required>
+                            <div class="input-group input-group-sm">
+                                <input type="number" name="cantidad_solicitada" class="form-control fw-bold" value="{{ d.cantidad_solicitada }}" min="1" required>
+                                <span class="input-group-text bg-light small">{{ d.medicamento.unidad_medida_plural }}</span>
+                            </div>
                             <button type="submit" class="btn btn-sm btn-dark" title="Guardar nueva cantidad">
                                 <i class="bi bi-check-lg"></i>
                             </button>
                         </form>
-                        <span class="d-none d-print-inline fw-bolder">{{ d.cantidad_solicitada }}</span>
+                        <span class="d-none d-print-inline fw-bolder">{{ d.cantidad_solicitada }} {{ d.medicamento.unidad_medida_plural }}</span>
                         {% else %}
                         <span class="fw-bolder fs-6">{{ d.cantidad_solicitada }}</span>
+                        <span class="small text-muted">{{ d.medicamento.unidad_medida_plural }}</span>
                         {% endif %}
                     </td>
-                    <td class="fw-bolder text-success">{{ d.cantidad_recibida }}</td>
+                    <td class="fw-bolder text-success text-nowrap">{{ d.cantidad_recibida }} <span class="small fw-normal text-muted">{{ d.medicamento.unidad_medida_plural }}</span></td>
                     <td>
                         {% if d.lote_recibido %}
                         <span class="badge bg-success">{{ d.lote_recibido.numero_lote }} (Vence: {{ d.lote_recibido.fecha_vencimiento|date:"d/m/Y" }})</span>
@@ -427,18 +431,21 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label fw-bold">Seleccione Medicamento / Insumo</label>
-                        <select name="medicamento_id" class="form-select" required>
+                        <select name="medicamento_id" id="selOrdenAgregarExist" class="form-select" required>
                             {% for m in todos_medicamentos %}
-                            <option value="{{ m.pk }}">
-                                [{{ m.codigo }}] {{ m.nombre_generico }} {{ m.concentracion }} (Stock: {{ m.stock_total }} / Mín: {{ m.stock_minimo }})
+                            <option value="{{ m.pk }}" data-unidad-plural="{{ m.unidad_medida_plural }}">
+                                [{{ m.codigo }}] {{ m.nombre_generico }} {{ m.concentracion }} (Stock: {{ m.stock_total }} / Mín: {{ m.stock_minimo }} {{ m.unidad_medida_plural }})
                                 {% if m.en_quiebre %}⚠️ QUIEBRE{% endif %}
                             </option>
                             {% endfor %}
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Cantidad a Solicitar (Unidades)</label>
-                        <input type="number" name="cantidad_solicitada" class="form-control" placeholder="Ej: 200" min="1" required>
+                        <label class="form-label fw-bold">Cantidad a Solicitar</label>
+                        <div class="input-group">
+                            <input type="number" name="cantidad_solicitada" class="form-control" placeholder="Ej: 200" min="1" required>
+                            <span class="input-group-text bg-light fw-semibold" id="lblOrdenAgregarExistUnidad">Unidades</span>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -485,14 +492,16 @@
                             <input type="text" name="concentracion" class="form-control" placeholder="Ej: 500 mg" required>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label fw-bold small">Unidad de Medida</label>
-                            <select name="unidad_medida" class="form-select">
-                                <option value="comp">Comprimido</option>
-                                <option value="cap">Cápsula</option>
-                                <option value="amp">Ampolla</option>
-                                <option value="frasco">Frasco</option>
-                                <option value="inhalador">Inhalador</option>
-                                <option value="unidad">Unidad / Insumo</option>
+                            <label class="form-label fw-bold small">Unidad de Medida *</label>
+                            <select name="unidad_medida" id="selOrdenNuevoUnidad" class="form-select" required>
+                                <option value="comp" data-plural="Comprimidos">Comprimido</option>
+                                <option value="cap" data-plural="Cápsulas">Cápsula</option>
+                                <option value="amp" data-plural="Ampollas">Ampolla</option>
+                                <option value="frasco" data-plural="Frascos">Frasco</option>
+                                <option value="sobre" data-plural="Sobres">Sobre</option>
+                                <option value="tubo" data-plural="Tubos">Tubo</option>
+                                <option value="inhalador" data-plural="Inhaladores">Inhalador</option>
+                                <option value="unidad" data-plural="Unidades">Unidad / Insumo</option>
                             </select>
                         </div>
                         <div class="col-md-6">
@@ -517,7 +526,10 @@
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-bold small text-primary">Cantidad a Pedir *</label>
-                            <input type="number" name="cantidad_solicitada" class="form-control border-primary fw-bold" placeholder="Ej: 400" min="1" required>
+                            <div class="input-group">
+                                <input type="number" name="cantidad_solicitada" class="form-control border-primary fw-bold" placeholder="Ej: 400" min="1" required>
+                                <span class="input-group-text bg-light small fw-semibold" id="lblOrdenNuevoUnidad">Comprimidos</span>
+                            </div>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label fw-bold small">Control Normativo (D.S. 404/405)</label>
@@ -569,7 +581,7 @@
                     <div class="row g-2 align-items-center mb-3 p-2 rounded bg-light border">
                         <div class="col-md-4">
                             <strong class="small d-block">{{ d.medicamento.nombre_generico }} {{ d.medicamento.concentracion }}</strong>
-                            <span class="text-muted" style="font-size: 0.75rem;">Solicitado en orden: {{ d.cantidad_solicitada }} unid.</span>
+                            <span class="text-muted" style="font-size: 0.75rem;">Solicitado en orden: {{ d.cantidad_solicitada }} {{ d.medicamento.unidad_medida_plural }}</span>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small mb-0">N° Lote Recibido</label>
@@ -580,7 +592,7 @@
                             <input type="date" name="vencimiento_{{ d.id }}" class="form-control form-control-sm" value="{{ sugerencia_vencimiento }}" required>
                         </div>
                         <div class="col-md-2">
-                            <label class="form-label small mb-0">Cant. Recibida</label>
+                            <label class="form-label small mb-0">Cant. ({{ d.medicamento.unidad_medida_plural }})</label>
                             <input type="number" name="cantidad_{{ d.id }}" class="form-control form-control-sm fw-bold" value="{{ d.cantidad_solicitada }}" min="1" required>
                         </div>
                     </div>
@@ -597,4 +609,30 @@
     </div>
 </div>
 {% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const sel = document.getElementById('selOrdenAgregarExist');
+    const lbl = document.getElementById('lblOrdenAgregarExistUnidad');
+    if (sel && lbl) {
+        function syncUnidadExist() {
+            const opt = sel.options[sel.selectedIndex];
+            lbl.textContent = (opt && opt.dataset && opt.dataset.unidadPlural) || 'Unidades';
+        }
+        sel.addEventListener('change', syncUnidadExist);
+        syncUnidadExist();
+    }
+    const selNuevo = document.getElementById('selOrdenNuevoUnidad');
+    const lblNuevo = document.getElementById('lblOrdenNuevoUnidad');
+    if (selNuevo && lblNuevo) {
+        function syncUnidadNuevo() {
+            const opt = selNuevo.options[selNuevo.selectedIndex];
+            lblNuevo.textContent = (opt && opt.dataset && opt.dataset.plural) || 'Unidades';
+        }
+        selNuevo.addEventListener('change', syncUnidadNuevo);
+        syncUnidadNuevo();
+    }
+});
+</script>
 {% endblock %}

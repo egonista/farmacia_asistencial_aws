@@ -144,6 +144,24 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Inicializar paneles de firma manuscrita (HTML5 Canvas: mouse + táctil)
     inicializarPanelesFirma();
+
+    // Garantizar step="1" y comportamiento consistente en todos los inputs numéricos
+    function normalizarInputNumerico(inp) {
+        if (!inp || inp.type !== 'number') return;
+        if (!inp.hasAttribute('step')) inp.setAttribute('step', '1');
+        if (!inp.hasAttribute('inputmode')) inp.setAttribute('inputmode', 'numeric');
+    }
+    document.querySelectorAll('input[type="number"]').forEach(normalizarInputNumerico);
+    document.addEventListener('focusin', function(ev) {
+        if (ev.target && ev.target.tagName === 'INPUT' && ev.target.type === 'number') {
+            normalizarInputNumerico(ev.target);
+        }
+    });
+    document.addEventListener('mousedown', function(ev) {
+        if (ev.target && ev.target.tagName === 'INPUT' && ev.target.type === 'number') {
+            normalizarInputNumerico(ev.target);
+        }
+    });
 });
 
 // ============================================================

@@ -122,7 +122,10 @@
                             </div>
                         </td>
                         <td class="small">{{ l.ubicacion.nombre }}</td>
-                        <td class="fw-bold whitespace-nowrap text-nowrap">{{ l.cantidad_actual }}</td>
+                        <td class="whitespace-nowrap text-nowrap">
+                            <span class="fw-bold">{{ l.cantidad_actual }}</span>
+                            <span class="text-muted small">{{ l.medicamento.unidad_medida_plural }}</span>
+                        </td>
                         <td class="small whitespace-nowrap text-nowrap">
                             <div>{{ l.fecha_vencimiento|date:"d/m/Y" }}</div>
                             <div class="fw-bold {% if l.esta_vencido %}text-danger{% elif l.dias_para_vencer <= 30 %}text-warning{% else %}text-muted{% endif %}" style="font-size: 0.74rem;">{{ l.dias_para_vencer }}d</div>
@@ -157,7 +160,7 @@
                                                 {% csrf_token %}
                                                 <div class="modal-body">
                                                     <p class="small mb-2">
-                                                        Se retirará el lote vencido <strong>{{ l.numero_lote }}</strong> (<strong>{{ l.medicamento.nombre_generico }}</strong> — {{ l.cantidad_actual }} unid.) desde <strong>{{ l.ubicacion.nombre }}</strong> para trasladarlo a <strong>Cuarentena / Baja por Vencimiento</strong>.
+                                                        Se retirará el lote vencido <strong>{{ l.numero_lote }}</strong> (<strong>{{ l.medicamento.nombre_generico }}</strong> — {{ l.cantidad_actual }} {{ l.medicamento.unidad_medida_plural }}) desde <strong>{{ l.ubicacion.nombre }}</strong> para trasladarlo a <strong>Cuarentena / Baja por Vencimiento</strong>.
                                                     </p>
                                                     <div class="mb-3">
                                                         <label class="form-label fw-bold small">Motivo / N° Acta de Merma</label>
@@ -192,13 +195,16 @@
                                         data-medicamento="{{ l.medicamento.nombre_generico }} {{ l.medicamento.concentracion }}"
                                         data-ubicacion="{{ l.ubicacion.nombre }}"
                                         data-stock="{{ l.cantidad_actual }}"
+                                        data-unidad="{{ l.medicamento.unidad_medida_plural }}"
                                         data-minimo="{{ l.medicamento.stock_minimo }}">
                                     <i class="bi bi-sliders"></i>Ajustar
                                 </button>
                                 {% endif %}
-                                {% if l.ubicacion.tipo == 'bodega' and l.cantidad_actual > 0 %}
-                                    {% if user.rol == 'admin' or user.rol == 'tecnico' or user.rol == 'quimico' %}
-                                    <a href="{% url 'farmacia:traspaso' %}?lote={{ l.pk }}" class="btn btn-sm btn-soft-primary" title="Traspasar a Vitrina">
+                                {% if l.cantidad_actual > 0 and l.ubicacion.tipo == 'bodega' or l.cantidad_actual > 0 and l.ubicacion.tipo == 'vitrina' %}
+                                    {% if user.rol == 'admin' or user.rol == 'quimico' or user.rol == 'tecnico' and not l.medicamento.es_controlado %}
+                                    <a href="{% url 'farmacia:traspaso' %}?lote={{ l.pk }}"
+                                       class="btn btn-sm btn-soft-primary"
+                                       title="{% if l.ubicacion.tipo == 'bodega' %}Traspasar a Vitrina{% else %}Traspasar a Bodega{% endif %}">
                                         <i class="bi bi-arrow-left-right"></i>Traspasar
                                     </a>
                                     {% endif %}
@@ -262,9 +268,12 @@
 
                     <div class="mb-3">
                         <label for="ajusteCantidadInput" class="form-label fw-bold small" id="ajusteCantidadLabel">
-                            Unidades a descontar
+                            Cantidad a descontar
                         </label>
-                        <input type="number" name="cantidad" id="ajusteCantidadInput" class="form-control" min="1" required>
+                        <div class="input-group">
+                            <input type="number" name="cantidad" id="ajusteCantidadInput" class="form-control" min="1" required>
+                            <span class="input-group-text bg-light fw-semibold small" id="ajusteUnidadSuffix">Unidades</span>
+                        </div>
                         <div class="form-text small" id="ajustePreviewTexto">Stock resultante: —</div>
                     </div>
 
@@ -309,30 +318,32 @@
     var presetSel = document.getElementById('ajusteMotivoPreset');
     var motivoInput = document.getElementById('ajusteMotivoInput');
     var nextInput = document.getElementById('ajusteNextUrl');
+    var unidadSuffix = document.getElementById('ajusteUnidadSuffix');
     var stockActual = 0;
+    var unidadActual = 'Unidades';
 
     function actualizarPreview() {
         var val = parseInt(cantInput.value, 10);
         if (modoDesc.checked) {
-            cantLabel.textContent = 'Unidades a descontar (máx. ' + stockActual + ')';
+            cantLabel.textContent = unidadActual + ' a descontar (máx. ' + stockActual + ')';
             cantInput.min = '1';
             cantInput.max = String(stockActual);
             if (isNaN(val)) {
-                previewEl.textContent = 'Stock resultante: ' + stockActual + ' unid.';
+                previewEl.textContent = 'Stock resultante: ' + stockActual + ' ' + unidadActual;
             } else {
                 var res = Math.max(0, stockActual - val);
-                previewEl.innerHTML = 'Stock resultante: <strong>' + stockActual + ' → ' + res + ' unid.</strong>';
+                previewEl.innerHTML = 'Stock resultante: <strong>' + stockActual + ' → ' + res + ' ' + unidadActual + '</strong>';
             }
         } else {
-            cantLabel.textContent = 'Nueva cantidad contada en arqueo físico';
+            cantLabel.textContent = 'Nueva cantidad contada en arqueo físico (' + unidadActual + ')';
             cantInput.min = '0';
             cantInput.removeAttribute('max');
             if (isNaN(val)) {
-                previewEl.textContent = 'Stock actual: ' + stockActual + ' unid.';
+                previewEl.textContent = 'Stock actual: ' + stockActual + ' ' + unidadActual;
             } else {
                 var diff = val - stockActual;
                 var signo = diff > 0 ? '+' : '';
-                previewEl.innerHTML = 'Stock resultante: <strong>' + stockActual + ' → ' + val + ' unid.</strong> (' + signo + diff + ')';
+                previewEl.innerHTML = 'Stock resultante: <strong>' + stockActual + ' → ' + val + ' ' + unidadActual + '</strong> (' + signo + diff + ')';
             }
         }
     }
@@ -341,12 +352,15 @@
         var btn = ev.target && ev.target.closest ? ev.target.closest('.btn-abrir-ajuste-lote') : null;
         if (!btn) return;
         stockActual = parseInt(btn.getAttribute('data-stock') || '0', 10);
+        unidadActual = btn.getAttribute('data-unidad') || 'Unidades';
+        if (unidadSuffix) unidadSuffix.textContent = unidadActual;
         form.setAttribute('action', btn.getAttribute('data-action-url') || '');
         if (nextInput) nextInput.value = window.location.pathname + window.location.search;
         medEl.textContent = btn.getAttribute('data-medicamento') || '';
         loteEl.textContent = btn.getAttribute('data-lote') || '';
         ubicEl.textContent = btn.getAttribute('data-ubicacion') || '';
-        stockBadge.textContent = stockActual + ' unid.';
+        stockBadge.textContent = stockActual + ' ' + unidadActual;
+        modoDesc.disabled = stockActual <= 0;
         modoDesc.checked = stockActual > 0;
         modoFijar.checked = stockActual === 0;
         cantInput.value = stockActual > 0 ? String(Math.min(5, stockActual)) : '0';
