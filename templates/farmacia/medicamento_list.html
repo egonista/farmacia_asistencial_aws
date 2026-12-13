@@ -95,7 +95,7 @@
                                 <i class="bi bi-pencil-square"></i>Editar
                             </button>
                             {% endif %}
-                            <a href="{% url 'farmacia:medicamento_detalle' m.pk %}" class="btn btn-sm btn-surface" title="Ver lotes FEFO y Kardex">
+                            <a href="{% url 'farmacia:medicamento_detalle' m.pk %}" class="btn btn-sm btn-surface" title="Ver lotes FEFO e Historial">
                                 <i class="bi bi-eye"></i>Lotes
                             </a>
                             {% if m.en_quiebre %}
@@ -131,7 +131,7 @@
                 <h5 class="modal-title"><i class="bi bi-capsule-pill me-2"></i>Incorporar Medicamento o Insumo al Arsenal</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <form method="post">
+            <form method="post" class="d-flex flex-column overflow-hidden">
                 {% csrf_token %}
                 <input type="hidden" name="accion" value="crear">
                 <div class="modal-body">
@@ -200,7 +200,7 @@
                     </div>
                     <div id="panelLoteInicial" class="border rounded p-3 bg-light d-none">
                         <p class="small text-muted mb-2">
-                            Crea el producto, su primer lote FEFO y el movimiento inicial en el Kardex dentro de una sola transacción.
+                            Crea el producto, su primer lote FEFO y el movimiento inicial en el Historial dentro de una sola transacción.
                         </p>
                         <div class="row g-2">
                             <div class="col-md-4">

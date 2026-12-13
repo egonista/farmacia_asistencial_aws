@@ -18,13 +18,14 @@ from core.models import AuditoriaInmutable, EscenarioSimulacion
 from core.decorators import rol_requerido
 
 
-_PREFIJOS_FORMULA_EXCEL = ('=', '+', '-', '@', '\t', '\r')
+_PREFIJOS_FORMULA_EXCEL = ('=', '+', '-', '@', '\t', '\r', '\n')
 
 
 def _sanitizar_celda_excel(valor):
     """Previene inyección de fórmulas en Excel anteponiendo apóstrofo a prefijos peligrosos."""
-    if isinstance(valor, str) and valor and valor[0] in _PREFIJOS_FORMULA_EXCEL:
-        return f"'{valor}"
+    if isinstance(valor, str) and valor:
+        if valor[0] in _PREFIJOS_FORMULA_EXCEL or valor.lstrip()[:1] in ('=', '+', '-', '@'):
+            return f"'{valor}"
     return valor
 
 
@@ -54,8 +55,9 @@ def exportar_pdf(request):
     elements = []
 
     # Título
+    hoy_cl = timezone.localdate()
     elements.append(Paragraph('CESFAM Farmacia - Reporte de Stock', styles['Title']))
-    elements.append(Paragraph(f'Fecha: {date.today().strftime("%d/%m/%Y")}', styles['Normal']))
+    elements.append(Paragraph(f'Fecha: {hoy_cl.strftime("%d/%m/%Y")}', styles['Normal']))
     elements.append(Spacer(1, 20))
 
     # Tabla de medicamentos
@@ -91,7 +93,7 @@ def exportar_pdf(request):
     buffer.seek(0)
 
     response = HttpResponse(buffer, content_type='application/pdf')
-    response['Content-Disposition'] = f'attachment; filename="reporte_stock_cesfam_{date.today()}.pdf"'
+    response['Content-Disposition'] = f'attachment; filename="reporte_stock_cesfam_{hoy_cl}.pdf"'
     return response
 
 
@@ -162,7 +164,7 @@ def exportar_excel(request):
         buffer,
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
-    response['Content-Disposition'] = f'attachment; filename="reporte_cesfam_{date.today()}.xlsx"'
+    response['Content-Disposition'] = f'attachment; filename="reporte_cesfam_{timezone.localdate()}.xlsx"'
     return response
 
 
@@ -220,7 +222,7 @@ def exportar_evidencia_taller(request):
     )
     auditoria = [
         r for r in AuditoriaInmutable.objects.all()[:400]
-        if not r.accion.startswith('POST /') and not r.accion.startswith('GET /')
+        if not r.accion.startswith(('POST /', 'GET /', 'PUT /', 'PATCH /', 'DELETE /'))
     ]
 
     # Hoja 1: Resumen del Taller
@@ -312,14 +314,17 @@ def exportar_evidencia_taller(request):
         buffer,
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
-    response['Content-Disposition'] = f'attachment; filename="evidencia_taller_cesfam_{date.today()}.xlsx"'
+    response['Content-Disposition'] = f'attachment; filename="evidencia_taller_cesfam_{timezone.localdate()}.xlsx"'
     return response
 
 
-@login_required
+@rol_requerido(
+    'admin', 'quimico',
+    motivo='Los datos estadísticos de reportes están reservados al Administrador y al Químico Farmacéutico.'
+)
 def api_dashboard_data(request):
     """API para datos del dashboard en tiempo real."""
-    hoy = date.today()
+    hoy = timezone.localdate()
     hace_7 = hoy - timedelta(days=7)
 
     # Dispensaciones últimos 7 días
@@ -344,6 +349,6 @@ def api_dashboard_data(request):
             'dispensaciones_hoy': Dispensacion.objects.filter(fecha__date=hoy).count(),
             'recetas_pendientes': Receta.objects.filter(estado='pendiente').count(),
             'medicamentos_quiebre': sum(1 for m in Medicamento.objects.filter(activo=True) if m.en_quiebre),
-            'lotes_vencidos': Lote.objects.filter(activo=True, fecha_vencimiento__lte=hoy).count(),
+            'lotes_vencidos': Lote.objects.filter(activo=True, en_cuarentena=False, fecha_vencimiento__lte=hoy).count(),
         }
     })

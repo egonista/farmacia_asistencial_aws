@@ -2,18 +2,22 @@
 Vistas del módulo de Medicamentos Controlados del Sistema CESFAM Farmacia.
 Libro Oficial Digital de Estupefacientes y Psicotrópicos con conciliación de saldos y alertas de descuadre.
 """
+import logging
 import pyotp
 from django.contrib import messages
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
+from django.views.decorators.http import require_POST
 
 from .models import LibroControlados
 from farmacia.models import Medicamento, Lote, MovimientoStock
 from dispensacion.models import Receta
 from core.models import Paciente
-from core.utils import registrar_auditoria
+from core.utils import registrar_auditoria, limpiar_firma_base64
 from core.decorators import rol_requerido
+
+logger = logging.getLogger(__name__)
 
 
 @rol_requerido(
@@ -31,9 +35,11 @@ def libro(request):
     ).prefetch_related('lotes')
 
     # Conciliación entre el último saldo foliado en el libro y el stock físico en lotes
-    lotes_controlados = Lote.objects.filter(
-        medicamento__es_controlado=True, activo=True
-    ).select_related('medicamento', 'ubicacion')
+    lotes_controlados = list(
+        Lote.objects.filter(
+            medicamento__es_controlado=True, activo=True, en_cuarentena=False
+        ).select_related('medicamento', 'ubicacion').order_by('medicamento__nombre_generico', 'fecha_vencimiento')
+    )
 
     conciliacion_lotes = []
     alertas_descuadre = []
@@ -60,6 +66,7 @@ def libro(request):
     return render(request, 'controlados/libro.html', {
         'registros': registros,
         'medicamentos_controlados': medicamentos_controlados,
+        'lotes_controlados': lotes_controlados,
         'conciliacion_lotes': conciliacion_lotes,
         'alertas_descuadre': alertas_descuadre,
         'pacientes': pacientes,
@@ -80,12 +87,16 @@ def registro_controlado(request):
 
         if request.user.pin_seguridad:
             from django.contrib.auth.hashers import check_password
-            pin_valido = check_password(pin_ingresado, request.user.pin_seguridad)
+            pin_valido = bool(pin_ingresado) and check_password(pin_ingresado, request.user.pin_seguridad)
         elif request.user.totp_secret:
             totp = pyotp.TOTP(request.user.totp_secret)
-            pin_valido = totp.verify(pin_ingresado)
+            pin_valido = bool(pin_ingresado) and totp.verify(pin_ingresado)
         else:
-            pin_valido = pin_ingresado == '123456'
+            messages.error(
+                request,
+                'Su cuenta Q.F. no tiene un PIN de seguridad configurado. Solicite al Administrador definirlo en Gestión de Usuarios.'
+            )
+            return redirect('controlados:libro')
 
         if not pin_valido:
             messages.error(request, 'El código o PIN de autorización ingresado es incorrecto. Operación cancelada.')
@@ -93,10 +104,33 @@ def registro_controlado(request):
 
         try:
             with transaction.atomic():
-                lote = Lote.objects.select_for_update().select_related('medicamento').get(pk=request.POST.get('lote'))
+                lote_raw = (request.POST.get('lote') or '').strip()
+                if not lote_raw.isdigit():
+                    raise ValueError('Debe seleccionar un lote válido de medicamento controlado.')
+                try:
+                    lote = Lote.objects.select_for_update().select_related('medicamento', 'ubicacion').get(pk=int(lote_raw))
+                except Lote.DoesNotExist:
+                    raise ValueError('El lote seleccionado no existe.')
+
                 medicamento = lote.medicamento
-                tipo = request.POST.get('tipo_movimiento')
-                cantidad = int(request.POST.get('cantidad', 0) or 0)
+                if not medicamento.es_controlado:
+                    raise ValueError('El lote seleccionado no corresponde a un medicamento controlado (D.S. 404/405).')
+                if not lote.activo or lote.en_cuarentena:
+                    raise ValueError(f'El lote {lote.numero_lote} se encuentra inactivo o en cuarentena y no admite movimientos.')
+
+                med_post = (request.POST.get('medicamento') or '').strip()
+                if med_post and str(lote.medicamento_id) != med_post:
+                    raise ValueError('El lote seleccionado no corresponde al medicamento controlado elegido.')
+
+                tipo = (request.POST.get('tipo_movimiento') or '').strip()
+                tipos_validos = dict(LibroControlados.TipoMovimiento.choices)
+                if tipo not in tipos_validos:
+                    raise ValueError('El tipo de movimiento seleccionado no es válido.')
+
+                try:
+                    cantidad = int(request.POST.get('cantidad', 0) or 0)
+                except (TypeError, ValueError):
+                    raise ValueError('La cantidad debe ser un número entero mayor a cero.')
 
                 if cantidad <= 0:
                     raise ValueError('La cantidad del movimiento debe ser mayor a cero.')
@@ -124,16 +158,17 @@ def registro_controlado(request):
                 lote.save()
 
                 paciente_obj = None
-                if request.POST.get('paciente'):
-                    paciente_obj = Paciente.objects.filter(pk=request.POST.get('paciente')).first()
+                pac_raw = (request.POST.get('paciente') or '').strip()
+                if pac_raw.isdigit():
+                    paciente_obj = Paciente.objects.filter(pk=int(pac_raw)).first()
 
                 receta_obj = None
-                if request.POST.get('receta'):
-                    receta_obj = Receta.objects.filter(pk=request.POST.get('receta')).first()
+                rec_raw = (request.POST.get('receta') or '').strip()
+                if rec_raw.isdigit():
+                    receta_obj = Receta.objects.filter(pk=int(rec_raw)).first()
 
                 obs = request.POST.get('observaciones', '').strip()
 
-                from core.utils import limpiar_firma_base64
                 firma_qf = limpiar_firma_base64(request.POST.get('firma_digital', ''))
                 registro = LibroControlados.objects.create(
                     folio=LibroControlados.siguiente_folio(),
@@ -174,8 +209,9 @@ def registro_controlado(request):
                 messages.success(request, f'Movimiento asentado correctamente con Folio #{registro.folio}.')
         except ValueError as ve:
             messages.error(request, str(ve))
-        except Exception as e:
-            messages.error(request, f'No se pudo registrar el movimiento: {e}')
+        except Exception:
+            logger.exception('Error inesperado al registrar movimiento en Libro de Controlados')
+            messages.error(request, 'No se pudo registrar el movimiento en el Libro de Controlados. Verifique los datos e intente nuevamente.')
 
     return redirect('controlados:libro')
 
@@ -184,9 +220,10 @@ def registro_controlado(request):
     'quimico',
     motivo='Solo el Químico Farmacéutico está autorizado para verificar el PIN de medicamentos controlados.'
 )
+@require_POST
 def verificar_2fa(request):
-    """Verificación de PIN de autorización del Químico Farmacéutico."""
-    pin = (request.POST.get('pin') or request.GET.get('pin') or '').strip()
+    """Verificación de PIN de autorización del Químico Farmacéutico (solo POST)."""
+    pin = (request.POST.get('pin') or '').strip()
     valido = False
 
     if pin and request.user.pin_seguridad:
@@ -195,7 +232,5 @@ def verificar_2fa(request):
     elif pin and request.user.totp_secret:
         totp = pyotp.TOTP(request.user.totp_secret)
         valido = totp.verify(pin)
-    elif pin:
-        valido = pin == '123456'
 
     return JsonResponse({'valido': valido})

@@ -12,7 +12,7 @@
             <span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>STOCK ÓPTIMO</span>
             {% endif %}
         </div>
-        <p class="page-subtitle">Ficha técnica, control de lotes FEFO, ajuste manual de inventario y kardex de movimientos</p>
+        <p class="page-subtitle">Ficha técnica, control de lotes FEFO, ajuste manual de inventario e historial de movimientos</p>
     </div>
     <div class="page-actions">
         {% if user.rol == 'admin' or user.rol == 'quimico' %}
@@ -123,7 +123,7 @@
                         </thead>
                         <tbody>
                         {% for l in lotes_todos %}
-                        <tr data-vencido="{{ l.esta_vencido|yesno:'true,false' }}" class="{% if l.esta_vencido %}table-danger{% elif forloop.first and not l.esta_vencido %}table-success{% endif %}">
+                        <tr data-vencido="{{ l.esta_vencido|yesno:'true,false' }}" class="{% if l.en_cuarentena or not l.activo %}table-secondary text-muted{% elif l.esta_vencido %}table-danger{% elif l.pk == lotes_fefo.first.pk %}table-success{% endif %}">
                             <td><code class="fw-bold">{{ l.numero_lote }}</code></td>
                             <td class="small">{{ l.ubicacion.nombre }}</td>
                             <td class="fw-bolder text-nowrap">{{ l.cantidad_actual }} <small class="text-muted fw-normal">/ {{ l.cantidad_inicial }} {{ medicamento.unidad_medida_plural }}</small></td>
@@ -143,6 +143,11 @@
                             </td>
                             <td>
                                 {% if user.rol == 'quimico' or user.rol == 'admin' %}
+                                {% if l.en_cuarentena or not l.activo or l.esta_vencido %}
+                                <span class="badge bg-light text-muted border small">
+                                    <i class="bi bi-shield-exclamation me-1"></i>{% if l.en_cuarentena %}En cuarentena{% elif l.esta_vencido %}Vencido — pasar a cuarentena{% else %}Inactivo{% endif %}
+                                </span>
+                                {% else %}
                                 <form method="post" class="d-flex gap-1 m-0">
                                     {% csrf_token %}
                                     <input type="hidden" name="accion" value="ajustar_lote">
@@ -153,6 +158,7 @@
                                         <i class="bi bi-check-lg"></i>
                                     </button>
                                 </form>
+                                {% endif %}
                                 {% else %}
                                 <span class="text-muted small"><i class="bi bi-lock-fill me-1"></i>Solo Dirección Técnica (Q.F.)</span>
                                 {% endif %}
@@ -167,9 +173,9 @@
             </div>
         </div>
 
-        <!-- Kardex de Movimientos -->
+        <!-- Historial de Movimientos -->
         <div class="card">
-            <div class="card-header"><i class="bi bi-arrow-left-right text-danger me-2"></i>Kardex de Movimientos del Medicamento</div>
+            <div class="card-header"><i class="bi bi-arrow-left-right text-danger me-2"></i>Historial de Movimientos del Medicamento</div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-cesfam mb-0">

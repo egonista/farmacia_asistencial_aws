@@ -87,7 +87,11 @@
                         </button>
                     </form>
                     {% if not historial_cuotas %}
-                    <form method="post" action="{% url 'ges:inscripcion_gestionar' inscripcion.pk %}" onsubmit="return confirm('¿Eliminar esta inscripción GES sin cuotas registradas?');">
+                    <form method="post" action="{% url 'ges:inscripcion_gestionar' inscripcion.pk %}"
+                          data-confirm="¿Eliminar esta inscripción GES sin cuotas registradas?"
+                          data-confirm-title="Eliminar Inscripción GES"
+                          data-confirm-btn="Sí, eliminar"
+                          data-confirm-variant="danger">
                         {% csrf_token %}
                         <input type="hidden" name="accion" value="eliminar">
                         <button type="submit" class="btn btn-sm btn-outline-danger w-100">

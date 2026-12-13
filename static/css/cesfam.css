@@ -1021,6 +1021,38 @@ body.sidebar-drawer-open {
     box-shadow: 0 0 0 3px rgba(200, 16, 46, 0.35) !important;
 }
 
+.login-password-input {
+    padding-right: 3rem !important;
+}
+
+.login-password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 0.45rem;
+    transform: translateY(-50%);
+    width: 2rem;
+    height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    border: 1px solid #3F3F46;
+    background-color: rgba(39, 39, 42, 0.85);
+    color: #E4E4E7;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    padding: 0;
+    z-index: 5;
+}
+
+.login-password-toggle:hover,
+.login-password-toggle:focus-visible {
+    background-color: #3F3F46;
+    border-color: #71717A;
+    color: #FFFFFF;
+    outline: none;
+}
+
 .quick-role-card {
     background-color: #09090B;
     border: 1px solid #3F3F46;

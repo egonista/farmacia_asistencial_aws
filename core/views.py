@@ -5,11 +5,14 @@ Dashboard, autenticación, gestión de pacientes.
 import csv
 import io
 import json
+import logging
 import os
 import re
+import secrets
 import unicodedata
 import zipfile
 from datetime import date, timedelta
+from urllib.parse import parse_qs, urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -20,7 +23,7 @@ from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, ProtectedError, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
@@ -43,6 +46,8 @@ from .decorators import rol_requerido, denegar_acceso
 from farmacia.models import Medicamento, Lote
 from dispensacion.models import Dispensacion, Receta
 from carros_clinicos.models import CarroClinico
+
+logger = logging.getLogger(__name__)
 
 
 def login_view(request):
@@ -214,6 +219,7 @@ def _filtrar_auditoria_para_rol(queryset, rol_usuario):
         Q(accion__icontains='cierre de sesión') |
         Q(accion__startswith='POST ') |
         Q(accion__startswith='PUT ') |
+        Q(accion__startswith='PATCH ') |
         Q(accion__startswith='DELETE ')
     )
 
@@ -255,6 +261,7 @@ def _construir_actividad_supervision(limite=6, rol_usuario=Usuario.Rol.ADMINISTR
             Q(accion__icontains='Cambio Rápido de Rol') |
             Q(accion__startswith='POST ') |
             Q(accion__startswith='PUT ') |
+            Q(accion__startswith='PATCH ') |
             Q(accion__startswith='DELETE ')
         ).order_by('-timestamp')[:100]
     )
@@ -310,7 +317,7 @@ def _construir_actividad_supervision(limite=6, rol_usuario=Usuario.Rol.ADMINISTR
 @login_required
 def dashboard(request):
     """Dashboard principal con KPIs en tiempo real."""
-    hoy = date.today()
+    hoy = timezone.localdate()
     hace_30 = hoy + timedelta(days=30)
     hace_60 = hoy + timedelta(days=60)
     hace_90 = hoy + timedelta(days=90)
@@ -373,8 +380,15 @@ def dashboard(request):
     ]
 
     # Alertas y auditoría recientes desde PostgreSQL (JSONB), filtradas según rol
-    alertas_recientes = AlertaSistema.objects.all()[:10]
-    auditoria_reciente = _construir_actividad_supervision(limite=6, rol_usuario=request.user.rol)
+    if request.user.rol == Usuario.Rol.PERSONAL_CLINICO:
+        alertas_recientes = AlertaSistema.objects.filter(tipo='carro_clinico')[:10]
+    else:
+        alertas_recientes = AlertaSistema.objects.all()[:10]
+    auditoria_reciente = (
+        _construir_actividad_supervision(limite=6, rol_usuario=request.user.rol)
+        if request.user.rol in (Usuario.Rol.ADMINISTRADOR, Usuario.Rol.QUIMICO_FARMACEUTICO)
+        else []
+    )
     lotes_criticos_fefo = Lote.objects.filter(
         activo=True, en_cuarentena=False, cantidad_actual__gt=0, fecha_vencimiento__gt=hoy
     ).select_related('medicamento', 'ubicacion').order_by('fecha_vencimiento')[:6]
@@ -509,6 +523,16 @@ def paciente_crear(request):
         if prevision not in previsiones_validas:
             return _render_error('La previsión seleccionada no corresponde a la red pública habilitada (FONASA A-D, PRAIS o Sin Previsión).')
 
+        if sexo not in ('M', 'F', 'I'):
+            return _render_error('El sexo seleccionado no es válido.')
+
+        try:
+            fecha_nac_val = date.fromisoformat(fecha_nacimiento)
+        except ValueError:
+            return _render_error('La fecha de nacimiento ingresada no tiene un formato válido.')
+        if fecha_nac_val > date.today():
+            return _render_error('La fecha de nacimiento no puede ser futura.')
+
         tercero_rut_fmt = ''
         if tercero_rut_raw:
             if not validar_rut(tercero_rut_raw):
@@ -521,7 +545,7 @@ def paciente_crear(request):
                 nombres=nombres,
                 apellido_paterno=apellido_paterno,
                 apellido_materno=apellido_materno,
-                fecha_nacimiento=fecha_nacimiento,
+                fecha_nacimiento=fecha_nac_val,
                 sexo=sexo,
                 direccion=request.POST.get('direccion', '').strip(),
                 telefono=request.POST.get('telefono', '').strip(),
@@ -552,8 +576,9 @@ def paciente_crear(request):
             )
             messages.success(request, f'Paciente {paciente.nombre_completo} creado exitosamente.')
             return redirect('core:paciente_detalle', pk=paciente.pk)
-        except Exception as e:
-            return _render_error(f'Error al crear paciente: {e}')
+        except Exception:
+            logger.exception('Error inesperado al crear paciente')
+            return _render_error('No fue posible registrar el paciente. Verifique los datos ingresados e intente nuevamente.')
 
     return render(request, 'core/paciente_form.html', {
         'previsiones': previsiones,
@@ -770,20 +795,28 @@ def paciente_detalle(request, pk):
                 )
             tiene_hist = (
                 paciente.recetas.exists()
+                or paciente.inscripciones_ges.exists()
                 or CuotaGES.objects.filter(inscripcion__paciente=paciente).exists()
                 or LibroControlados.objects.filter(paciente=paciente).exists()
             )
             if tiene_hist:
                 messages.error(
                     request,
-                    'No se puede eliminar físicamente esta ficha porque posee recetas, cuotas GES o registros controlados (Ley 20.584). Use "Desactivar Ficha".'
+                    'No se puede eliminar físicamente esta ficha porque posee recetas, inscripciones/cuotas GES o registros controlados (Ley 20.584). Use "Desactivar Ficha".'
                 )
                 return redirect('core:paciente_detalle', pk=paciente.pk)
             rut_del = paciente.rut
             nom_del = paciente.nombre_completo
             esc_act = EscenarioSimulacion.obtener_activo()
             estaba_en_act = esc_act is not None and esc_act.pacientes.filter(pk=paciente.pk).exists()
-            paciente.delete()
+            try:
+                paciente.delete()
+            except ProtectedError:
+                messages.error(
+                    request,
+                    'No se puede eliminar físicamente esta ficha porque tiene registros clínicos asociados. Use "Desactivar Ficha".'
+                )
+                return redirect('core:paciente_detalle', pk=paciente.pk)
             if estaba_en_act:
                 esc_act.marcar_actualizado()
             registrar_auditoria(
@@ -804,10 +837,11 @@ def paciente_detalle(request, pk):
     patologias_ges = PatologiaGES.objects.filter(activa=True).order_by('codigo')
     tiene_historial_clinico = (
         paciente.recetas.exists()
+        or paciente.inscripciones_ges.exists()
         or CuotaGES.objects.filter(inscripcion__paciente=paciente).exists()
         or LibroControlados.objects.filter(paciente=paciente).exists()
     )
-    hoy = date.today()
+    hoy = timezone.localdate()
     return render(request, 'core/paciente_detalle.html', {
         'paciente': paciente,
         'recetas': recetas,
@@ -911,8 +945,8 @@ _AUDITORIA_ETIQUETAS = {
 
 
 def _pin_qf_por_defecto():
-    """PIN de respaldo para Q.F. si no se especifica uno personalizado ni SEED_QF_PIN en entorno."""
-    return os.environ.get('SEED_QF_PIN', '').strip() or '123456'
+    """Retorna SEED_QF_PIN desde entorno o genera un PIN aleatorio de 6 dígitos (sin secretos quemados)."""
+    return os.environ.get('SEED_QF_PIN', '').strip() or f'{secrets.randbelow(900000) + 100000}'
 
 _AUDITORIA_VALORES = {
     'admin': 'Administrador',
@@ -1071,7 +1105,10 @@ def medico_list(request):
                 messages.success(request, f'Médico Dr(a). {med.nombre_completo} registrado correctamente.')
 
             elif accion == 'editar':
-                med = get_object_or_404(MedicoPrescriptor, pk=request.POST.get('medico_id'))
+                med_raw = (request.POST.get('medico_id') or '').strip()
+                if not med_raw.isdigit():
+                    raise ValueError('Identificador de médico prescriptor inválido.')
+                med = get_object_or_404(MedicoPrescriptor, pk=int(med_raw))
                 rut_raw = request.POST.get('rut', '').strip()
                 nombres = request.POST.get('nombres', '').strip()
                 ap_pat = request.POST.get('apellido_paterno', '').strip()
@@ -1110,7 +1147,10 @@ def medico_list(request):
                 messages.success(request, f'Datos de Dr(a). {med.nombre_completo} actualizados.')
 
             elif accion == 'toggle_habilitado':
-                med = get_object_or_404(MedicoPrescriptor, pk=request.POST.get('medico_id'))
+                med_raw = (request.POST.get('medico_id') or '').strip()
+                if not med_raw.isdigit():
+                    raise ValueError('Identificador de médico prescriptor inválido.')
+                med = get_object_or_404(MedicoPrescriptor, pk=int(med_raw))
                 estado_ant = med.habilitado
                 med.habilitado = not med.habilitado
                 med.save(update_fields=['habilitado'])
@@ -1125,8 +1165,9 @@ def medico_list(request):
                 messages.success(request, f'Dr(a). {med.nombre_completo} ha sido {etiqueta}.')
         except ValueError as ve:
             messages.error(request, str(ve))
-        except Exception as e:
-            messages.error(request, f'No fue posible guardar el médico prescriptor: {e}')
+        except Exception:
+            logger.exception('Error inesperado al guardar médico prescriptor')
+            messages.error(request, 'No fue posible guardar el médico prescriptor. Verifique los datos e intente nuevamente.')
         return redirect('core:medico_list')
 
     query = request.GET.get('q', '').strip()
@@ -1203,8 +1244,9 @@ def api_medico_crear(request):
                 'registro_sis': med.registro_sis,
             }
         })
-    except Exception as e:
-        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
+    except Exception:
+        logger.exception('Error inesperado en api_medico_crear')
+        return JsonResponse({'ok': False, 'error': 'No fue posible registrar el médico prescriptor. Verifique los datos ingresados.'}, status=400)
 
 
 @rol_requerido(
@@ -1220,6 +1262,9 @@ def auditoria_list(request):
         _filtrar_auditoria_para_rol(AuditoriaInmutable.objects.all(), request.user.rol)
         .exclude(accion__startswith='POST /')
         .exclude(accion__startswith='GET /')
+        .exclude(accion__startswith='PUT /')
+        .exclude(accion__startswith='PATCH /')
+        .exclude(accion__startswith='DELETE /')
     )
     if request.user.rol == Usuario.Rol.ADMINISTRADOR:
         roles_filtro = Usuario.Rol.choices
@@ -1433,6 +1478,10 @@ def _extraer_filas_archivo_curso(archivo):
                     total_descomprimido += info.file_size
                     if total_descomprimido > IMPORT_MAX_UNCOMPRESSED_BYTES:
                         return None, 'Archivo .xlsx rechazado: supera el límite seguro de descompresión.'
+                    if miembro_lower.endswith(('.xml', '.rels')):
+                        contenido_xml = zf.read(info.filename).upper()
+                        if b'<!DOCTYPE' in contenido_xml or b'<!ENTITY' in contenido_xml:
+                            return None, 'Archivo .xlsx rechazado: contiene declaraciones XML externas no permitidas.'
         except zipfile.BadZipFile:
             return None, 'El archivo .xlsx está dañado o no es un archivo Excel real.'
 
@@ -1508,7 +1557,11 @@ def usuario_list(request):
     if request.method == 'POST':
         accion_post = request.POST.get('accion_post', 'crear')
         if accion_post == 'toggle_estado':
-            u_target = get_object_or_404(Usuario, pk=request.POST.get('usuario_id'))
+            uid_raw = (request.POST.get('usuario_id') or '').strip()
+            if not uid_raw.isdigit():
+                messages.error(request, 'Identificador de usuario inválido.')
+                return redirect('core:usuario_list')
+            u_target = get_object_or_404(Usuario, pk=int(uid_raw))
             if u_target.pk != request.user.pk:
                 estado_ant = u_target.is_active
                 u_target.is_active = not u_target.is_active
@@ -1592,7 +1645,11 @@ def usuario_list(request):
             return redirect('core:usuario_list')
 
         elif accion_post == 'editar_usuario':
-            u_target = get_object_or_404(Usuario, pk=request.POST.get('usuario_id'))
+            uid_raw = (request.POST.get('usuario_id') or '').strip()
+            if not uid_raw.isdigit():
+                messages.error(request, 'Identificador de usuario inválido.')
+                return redirect('core:usuario_list')
+            u_target = get_object_or_404(Usuario, pk=int(uid_raw))
             rut_edit = request.POST.get('rut', u_target.rut).strip()
             first_name_edit = request.POST.get('first_name', '').strip()
             last_name_edit = request.POST.get('last_name', '').strip()
@@ -1701,16 +1758,28 @@ def usuario_list(request):
                     cambios_seg.append('PIN de controlados')
                 extra_msg = f' (incluyendo actualización de {" y ".join(cambios_seg)})' if cambios_seg else ''
                 messages.success(request, f'Datos de {u_target.get_full_name()} actualizados correctamente{extra_msg}.')
-            except Exception as e:
-                messages.error(request, f'No fue posible actualizar el usuario: {e}')
+            except Exception:
+                logger.exception('Error inesperado al actualizar usuario %s', u_target.pk)
+                messages.error(request, 'No fue posible actualizar los datos del usuario. Verifique la información e intente nuevamente.')
             return redirect('core:usuario_list')
 
         elif accion_post == 'eliminar_usuario':
-            u_target = get_object_or_404(Usuario, pk=request.POST.get('usuario_id'))
+            uid_raw = (request.POST.get('usuario_id') or '').strip()
+            if not uid_raw.isdigit():
+                messages.error(request, 'Identificador de usuario inválido.')
+                return redirect('core:usuario_list')
+            u_target = get_object_or_404(Usuario, pk=int(uid_raw))
             if u_target.pk != request.user.pk and u_target.username not in ('admin', 'qf_suazo', 'tecnico_alvarez', 'enfermera_gonzalez'):
                 uname = u_target.username
                 nombre_c = u_target.get_full_name()
-                u_target.delete()
+                try:
+                    u_target.delete()
+                except ProtectedError:
+                    messages.error(
+                        request,
+                        f'No se puede eliminar físicamente a {nombre_c} porque posee movimientos o registros clínicos históricos. Desactive su cuenta desde "Editar".'
+                    )
+                    return redirect('core:usuario_list')
                 registrar_auditoria(
                     request.user,
                     'Eliminación de cuenta de usuario',
@@ -1806,8 +1875,9 @@ def usuario_list(request):
                     extra_pwd = ' (contraseña inicial = RUT sin puntos ni guion)' if usar_rut_pass else ''
                     messages.success(request, f'Usuario {nuevo_usr.get_full_name()} creado correctamente{extra_pwd}.')
                     return redirect('core:usuario_list')
-                except Exception as e:
-                    messages.error(request, f'No fue posible crear el usuario: {e}')
+                except Exception:
+                    logger.exception('Error inesperado al crear cuenta de usuario')
+                    messages.error(request, 'No fue posible crear el usuario. Verifique que los datos no estén duplicados e intente nuevamente.')
 
     # Filtros GET
     q = request.GET.get('q', '').strip()
@@ -2317,8 +2387,9 @@ def usuario_importar_curso(request):
                     'usuarios': creados[:30],
                 }
             )
-    except Exception as e:
-        request.session['import_curso_errores'] = [f'Error inesperado durante el guardado: {e}']
+    except Exception:
+        logger.exception('Error inesperado durante la importación masiva de curso')
+        request.session['import_curso_errores'] = ['Error inesperado durante el guardado en base de datos. Verifique el archivo e intente nuevamente.']
         messages.error(request, 'No se pudo completar la importación. Se revirtieron todos los cambios.')
         return redirect('core:usuario_list')
 
@@ -2996,6 +3067,7 @@ def escenario_restaurar_recetas(request, pk):
             autorizada_qf=False,
             qf_autorizador=None,
             fecha_autorizacion_qf=None,
+            firma_qf='',
         )
         escenario.marcar_actualizado()
         registrar_auditoria(
@@ -3008,6 +3080,146 @@ def escenario_restaurar_recetas(request, pk):
     messages.success(
         request,
         f'Se restauraron {total_restauradas} receta(s) del escenario "{escenario.nombre}" a estado Pendiente (dispensado = 0). El inventario, lotes y carros clínicos no fueron alterados.'
+    )
+    return redirect('core:escenario_list')
+
+
+@rol_requerido(
+    'admin',
+    motivo='Solo el Administrador (Docente) está autorizado para reiniciar por completo un Escenario de Simulación.'
+)
+def escenario_reiniciar_completo(request, pk):
+    """
+    Reinicia por completo un escenario de simulación a su punto de partida:
+    - Revierte entregas, cuotas GES, asientos de controlados y stock consumido de las recetas del escenario.
+    - Restaura todas las recetas del escenario a Pendiente (renovando vigencia de recetas normales y preservando casos vencidos).
+    - Si tiene incidencias automáticas: anula borradores CENABAST abiertos de quiebre y reaplica quiebre de stock,
+      lotes FEFO/vencido en vitrina (sacándolos de cuarentena) y consumo/apertura de precinto en Carro Clínico.
+    - Reactiva y regenera como no leídas todas las alertas de la campana (AlertaSistema).
+    - Mantiene intactos usuarios, contraseñas, otros escenarios y el banco general de pacientes.
+    """
+    if request.method != 'POST':
+        return redirect('core:escenario_list')
+
+    from controlados.models import LibroControlados
+    from dispensacion.models import DetalleDispensacion, DetalleReceta
+    from farmacia.models import OrdenAbastecimiento
+    from ges.models import CuotaGES
+
+    escenario = get_object_or_404(EscenarioSimulacion, pk=pk)
+    hoy = timezone.localdate()
+
+    with transaction.atomic():
+        recetas_esc = list(escenario.recetas.all())
+        receta_ids = [r.pk for r in recetas_esc]
+
+        # 1. Revertir cuotas GES, asientos de controlados de esas recetas y devolver stock físico consumido (agregado por lote)
+        CuotaGES.objects.filter(dispensacion__receta_id__in=receta_ids).delete()
+        LibroControlados.objects.filter(receta_id__in=receta_ids).delete()
+
+        devoluciones_por_lote = {}
+        for lid, cant in DetalleDispensacion.objects.filter(
+            dispensacion__receta_id__in=receta_ids
+        ).values_list('lote_id', 'cantidad'):
+            if lid and cant and cant > 0:
+                devoluciones_por_lote[lid] = devoluciones_por_lote.get(lid, 0) + cant
+
+        stock_devuelto = 0
+        if devoluciones_por_lote:
+            from farmacia.models import Lote
+            for lote_obj in Lote.objects.select_for_update().filter(pk__in=devoluciones_por_lote.keys()):
+                if lote_obj.activo and not lote_obj.en_cuarentena:
+                    cant_dev = devoluciones_por_lote[lote_obj.pk]
+                    lote_obj.cantidad_actual += cant_dev
+                    lote_obj.save(update_fields=['cantidad_actual'])
+                    stock_devuelto += cant_dev
+
+        DetalleDispensacion.objects.filter(dispensacion__receta_id__in=receta_ids).delete()
+        dispensaciones_eliminadas, _ = Dispensacion.objects.filter(receta_id__in=receta_ids).delete()
+        DetalleReceta.objects.filter(receta_id__in=receta_ids).update(cantidad_dispensada=0)
+
+        # 2. Restaurar recetas a Pendiente y mantener vigentes las normales (respetando recetas trampa vencidas)
+        for rec in recetas_esc:
+            texto_rec = f'{rec.diagnostico} {rec.observaciones}'.lower()
+            es_caso_vencido = (
+                rec.numero_receta == 'REC-DEMO-004'
+                or 'vencida' in texto_rec
+                or 'fuera de vigencia' in texto_rec
+                or 'caso trampa' in texto_rec
+            )
+            rec.estado = Receta.EstadoReceta.PENDIENTE
+            rec.autorizada_qf = False
+            rec.qf_autorizador = None
+            rec.fecha_autorizacion_qf = None
+            rec.firma_qf = ''
+            if es_caso_vencido:
+                rec.fecha_emision = hoy - timedelta(days=40)
+                rec.fecha_vencimiento = hoy - timedelta(days=10)
+            elif rec.fecha_vencimiento <= hoy:
+                dias_vig = 30 if rec.tipo in (
+                    Receta.TipoReceta.CRONICA,
+                    Receta.TipoReceta.RETENIDA,
+                    Receta.TipoReceta.CHEQUE,
+                ) else 15
+                rec.fecha_emision = hoy
+                rec.fecha_vencimiento = hoy + timedelta(days=dias_vig)
+            rec.save(update_fields=[
+                'estado', 'autorizada_qf', 'qf_autorizador',
+                'fecha_autorizacion_qf', 'firma_qf',
+                'fecha_emision', 'fecha_vencimiento',
+            ])
+
+        # 3. Limpiar alertas previas del escenario; solo reactivar alertas globales e incidencias si este escenario está activo
+        AlertaSistema.objects.filter(mensaje__icontains=escenario.nombre).delete()
+        if escenario.activo:
+            AlertaSistema.objects.filter(leida=True).update(leida=False)
+
+        # 4. Si el escenario activo simula quiebre, anular borradores CENABAST abiertos de esos fármacos para permitir nueva propuesta
+        ordenes_anuladas = 0
+        if escenario.activo and escenario.modalidad == EscenarioSimulacion.Modalidad.INCIDENCIAS and escenario.simular_quiebre:
+            quiebre_ids = {m.pk for m in escenario.obtener_medicamentos_quiebre()}
+            if quiebre_ids:
+                ordenes_abiertas = OrdenAbastecimiento.objects.filter(
+                    estado__in=[
+                        OrdenAbastecimiento.EstadoOrden.PENDIENTE,
+                        OrdenAbastecimiento.EstadoOrden.ENVIADA,
+                    ]
+                ).prefetch_related('detalles')
+                for ord_ab in ordenes_abiertas:
+                    ids_ord = set(ord_ab.detalles.values_list('medicamento_id', flat=True))
+                    if ids_ord and ids_ord.issubset(quiebre_ids):
+                        ord_ab.estado = OrdenAbastecimiento.EstadoOrden.ANULADA
+                        ord_ab.save(update_fields=['estado'])
+                        ordenes_anuladas += 1
+
+        # 5. Reaplicar incidencias configuradas solo si el escenario está activo (evita alterar stock del escenario en curso)
+        incidencias_aplicadas = escenario.aplicar_incidencias(request.user) if escenario.activo else []
+        escenario.marcar_actualizado()
+
+        total_alertas_activas = AlertaSistema.objects.filter(leida=False).count()
+        registrar_auditoria(
+            request.user,
+            'Reinicio Completo de Escenario de Simulación',
+            f'Escenario "{escenario.nombre}"',
+            valores_nuevos={
+                'recetas_restauradas': len(recetas_esc),
+                'dispensaciones_revertidas': dispensaciones_eliminadas,
+                'unidades_devueltas_stock': stock_devuelto,
+                'ordenes_borrador_anuladas': ordenes_anuladas,
+                'incidencias_reaplicadas': incidencias_aplicadas,
+                'alertas_no_leidas_activas': total_alertas_activas,
+            },
+        )
+
+    partes_resumen = [
+        f'{len(recetas_esc)} receta(s) en Pendiente',
+        f'{total_alertas_activas} alerta(s) activa(s) en campana',
+    ]
+    if incidencias_aplicadas:
+        partes_resumen.append(f'{len(incidencias_aplicadas)} incidencia(s) restaurada(s)')
+    messages.success(
+        request,
+        f'Escenario "{escenario.nombre}" reiniciado al estado inicial ({", ".join(partes_resumen)}).'
     )
     return redirect('core:escenario_list')
 
@@ -3361,6 +3573,19 @@ def api_escenario_crear_paciente(request):
     if sexo not in ('M', 'F', 'I'):
         sexo = 'F'
 
+    try:
+        fecha_nac_val = date.fromisoformat(fecha_nacimiento)
+    except ValueError:
+        return JsonResponse(
+            {'ok': False, 'error': 'La fecha de nacimiento ingresada no tiene un formato válido (YYYY-MM-DD).'},
+            status=400,
+        )
+    if fecha_nac_val > date.today():
+        return JsonResponse(
+            {'ok': False, 'error': 'La fecha de nacimiento no puede ser futura.'},
+            status=400,
+        )
+
     tercero_rut_fmt = ''
     if tercero_rut_raw:
         if not validar_rut(tercero_rut_raw):
@@ -3377,7 +3602,7 @@ def api_escenario_crear_paciente(request):
                 nombres=nombres,
                 apellido_paterno=apellido_paterno,
                 apellido_materno=apellido_materno,
-                fecha_nacimiento=fecha_nacimiento,
+                fecha_nacimiento=fecha_nac_val,
                 sexo=sexo,
                 prevision=prevision,
                 cronico=cronico,
@@ -3407,8 +3632,9 @@ def api_escenario_crear_paciente(request):
                 f'Paciente {paciente.rut} ({paciente.nombre_completo})',
                 valores_nuevos={'rut': paciente.rut, 'prevision': paciente.prevision, 'cronico': paciente.cronico},
             )
-    except Exception as e:
-        return JsonResponse({'ok': False, 'error': f'No fue posible crear el paciente: {e}'}, status=400)
+    except Exception:
+        logger.exception('Error inesperado en api_escenario_crear_paciente')
+        return JsonResponse({'ok': False, 'error': 'No fue posible crear el paciente. Verifique los datos ingresados.'}, status=400)
 
     return JsonResponse({'ok': True, 'paciente': _serializar_paciente_escenario(paciente)}, status=201)
 
@@ -3512,8 +3738,9 @@ def api_escenario_crear_receta(request):
                     'simular_vencida': simular_vencida,
                 },
             )
-    except Exception as e:
-        return JsonResponse({'ok': False, 'error': f'No fue posible crear la receta: {e}'}, status=400)
+    except Exception:
+        logger.exception('Error inesperado en api_escenario_crear_receta')
+        return JsonResponse({'ok': False, 'error': 'No fue posible crear la receta. Verifique los datos ingresados.'}, status=400)
 
     return JsonResponse({'ok': True, 'receta': _serializar_receta_escenario(receta)}, status=201)
 
@@ -3763,6 +3990,14 @@ def banco_paciente_asignar_escenarios(request, pk):
         )
 
     next_query = request.POST.get('next_query', '').strip()
+    destino_banco = reverse('core:banco_pacientes')
     if next_query:
-        return redirect(f"{request.build_absolute_uri('/admin-panel/banco-pacientes/')}?{next_query}")
+        params_seguros = {}
+        parsed = parse_qs(next_query, keep_blank_values=False)
+        for clave in ('q', 'escenario'):
+            vals = parsed.get(clave)
+            if vals and vals[0].strip():
+                params_seguros[clave] = vals[0].strip()
+        if params_seguros:
+            return redirect(f'{destino_banco}?{urlencode(params_seguros)}')
     return redirect('core:banco_pacientes')

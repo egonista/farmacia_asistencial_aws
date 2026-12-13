@@ -8,7 +8,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261127scale100">
+    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261213pwd1">
 </head>
 <body>
     <div class="login-dark-bg">
@@ -29,10 +29,27 @@
         <div class="login-dark-card">
             {% if messages %}
             {% for message in messages %}
+            {% if 'success' in message.tags %}
+            <div class="alert alert-success py-2 px-3 small d-flex align-items-center gap-2 mb-3" style="background-color: rgba(20, 83, 45, 0.75); border-color: #166534; color: #BBF7D0;">
+                <i class="bi bi-check-circle-fill"></i>
+                <span>{{ message }}</span>
+            </div>
+            {% elif 'info' in message.tags %}
+            <div class="alert alert-info py-2 px-3 small d-flex align-items-center gap-2 mb-3" style="background-color: rgba(30, 58, 138, 0.75); border-color: #1D4ED8; color: #DBEAFE;">
+                <i class="bi bi-info-circle-fill"></i>
+                <span>{{ message }}</span>
+            </div>
+            {% elif 'warning' in message.tags %}
+            <div class="alert alert-warning py-2 px-3 small d-flex align-items-center gap-2 mb-3" style="background-color: rgba(120, 53, 15, 0.75); border-color: #B45309; color: #FEF3C7;">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span>{{ message }}</span>
+            </div>
+            {% else %}
             <div class="alert alert-danger py-2 px-3 small d-flex align-items-center gap-2 mb-3" style="background-color: rgba(127, 29, 29, 0.7); border-color: #991B1B; color: #FECACA;">
                 <i class="bi bi-exclamation-circle-fill"></i>
                 <span>{{ message }}</span>
             </div>
+            {% endif %}
             {% endfor %}
             {% endif %}
 
@@ -49,8 +66,18 @@
                     <label for="password" class="form-label text-light fw-bold small mb-1">
                         <i class="bi bi-lock-fill me-1"></i>Contraseña
                     </label>
-                    <input type="password" class="form-control login-dark-input" id="password" name="password"
-                           autocomplete="current-password" placeholder="Ingrese su contraseña" required>
+                    <div class="position-relative">
+                        <input type="password" class="form-control login-dark-input login-password-input" id="password" name="password"
+                               autocomplete="current-password" placeholder="Ingrese su contraseña" required>
+                        <button type="button"
+                                class="login-password-toggle"
+                                id="btnToggleLoginPassword"
+                                aria-label="Mostrar contraseña"
+                                aria-pressed="false"
+                                title="Mostrar u ocultar contraseña">
+                            <i class="bi bi-eye" id="icoToggleLoginPassword" aria-hidden="true"></i>
+                        </button>
+                    </div>
                 </div>
                 <button type="submit" class="btn btn-cesfam w-100 py-2 mt-2 shadow">
                     <i class="bi bi-box-arrow-in-right me-2"></i>Ingresar al Sistema
@@ -105,5 +132,24 @@
         </div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    (function() {
+        const pwdInput = document.getElementById('password');
+        const toggleBtn = document.getElementById('btnToggleLoginPassword');
+        const toggleIcon = document.getElementById('icoToggleLoginPassword');
+        if (!pwdInput || !toggleBtn) return;
+
+        toggleBtn.addEventListener('click', function() {
+            const mostrar = pwdInput.type === 'password';
+            pwdInput.type = mostrar ? 'text' : 'password';
+            toggleBtn.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+            toggleBtn.setAttribute('aria-label', mostrar ? 'Ocultar contraseña' : 'Mostrar contraseña');
+            if (toggleIcon) {
+                toggleIcon.className = mostrar ? 'bi bi-eye-slash' : 'bi bi-eye';
+            }
+            pwdInput.focus();
+        });
+    })();
+    </script>
 </body>
 </html>

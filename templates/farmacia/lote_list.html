@@ -111,7 +111,7 @@
                     {% for l in lotes %}
                     <tr class="{% if l.en_cuarentena %}table-secondary text-muted{% elif l.esta_vencido %}table-danger{% elif l.dias_para_vencer <= 30 %}table-warning{% endif %}">
                         <td>
-                            <a href="{% url 'farmacia:medicamento_detalle' l.medicamento.pk %}" class="text-decoration-none text-dark" title="Ver ficha y Kardex del medicamento">
+                            <a href="{% url 'farmacia:medicamento_detalle' l.medicamento.pk %}" class="text-decoration-none text-dark" title="Ver ficha e Historial del medicamento">
                                 <strong>{{ l.medicamento.nombre_generico }}</strong> <span class="text-muted small">{{ l.medicamento.concentracion }}</span>
                             </a>
                             <div class="mt-1">
@@ -158,6 +158,7 @@
                                             </div>
                                             <form method="post" action="{% url 'farmacia:lote_cuarentena' l.pk %}">
                                                 {% csrf_token %}
+                                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                                 <div class="modal-body">
                                                     <p class="small mb-2">
                                                         Se retirará el lote vencido <strong>{{ l.numero_lote }}</strong> (<strong>{{ l.medicamento.nombre_generico }}</strong> — {{ l.cantidad_actual }} {{ l.medicamento.unidad_medida_plural }}) desde <strong>{{ l.ubicacion.nombre }}</strong> para trasladarlo a <strong>Cuarentena / Baja por Vencimiento</strong>.
@@ -210,7 +211,7 @@
                                     {% endif %}
                                 {% endif %}
                                 <a href="{% url 'farmacia:medicamento_detalle' l.medicamento.pk %}" class="btn btn-sm btn-surface">
-                                    <i class="bi bi-journal-text"></i>Kardex
+                                    <i class="bi bi-journal-text"></i>Historial
                                 </a>
                             </div>
                             {% endif %}
@@ -288,13 +289,13 @@
                         </select>
                         <input type="text" name="motivo" id="ajusteMotivoInput" class="form-control form-control-sm"
                                value="Merma por rotura o deterioro de envase"
-                               placeholder="Detalle del motivo técnico (quedará en Kardex y Auditoría)..." required>
+                               placeholder="Detalle del motivo técnico (quedará en Historial y Auditoría)..." required>
                     </div>
                 </div>
                 <div class="modal-footer bg-light">
                     <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-danger btn-sm fw-bold">
-                        <i class="bi bi-check2-circle me-1"></i>Registrar en Kardex y Auditoría
+                        <i class="bi bi-check2-circle me-1"></i>Registrar en Historial y Auditoría
                     </button>
                 </div>
             </form>
@@ -332,7 +333,9 @@
                 previewEl.textContent = 'Stock resultante: ' + stockActual + ' ' + unidadActual;
             } else {
                 var res = Math.max(0, stockActual - val);
-                previewEl.innerHTML = 'Stock resultante: <strong>' + stockActual + ' → ' + res + ' ' + unidadActual + '</strong>';
+                var strongDesc = document.createElement('strong');
+                strongDesc.textContent = stockActual + ' → ' + res + ' ' + unidadActual;
+                previewEl.replaceChildren(document.createTextNode('Stock resultante: '), strongDesc);
             }
         } else {
             cantLabel.textContent = 'Nueva cantidad contada en arqueo físico (' + unidadActual + ')';
@@ -343,7 +346,13 @@
             } else {
                 var diff = val - stockActual;
                 var signo = diff > 0 ? '+' : '';
-                previewEl.innerHTML = 'Stock resultante: <strong>' + stockActual + ' → ' + val + ' ' + unidadActual + '</strong> (' + signo + diff + ')';
+                var strongArq = document.createElement('strong');
+                strongArq.textContent = stockActual + ' → ' + val + ' ' + unidadActual;
+                previewEl.replaceChildren(
+                    document.createTextNode('Stock resultante: '),
+                    strongArq,
+                    document.createTextNode(' (' + signo + diff + ')')
+                );
             }
         }
     }

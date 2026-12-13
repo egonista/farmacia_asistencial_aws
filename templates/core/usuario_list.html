@@ -526,7 +526,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">RUT <span class="text-danger">*</span></label>
-                            <input type="text" name="rut" id="edit_rut" class="form-control" required>
+                            <input type="text" name="rut" id="edit_rut" class="form-control" data-validate-rut required>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Cargo / Rol Asignado <span class="text-danger">*</span></label>
@@ -790,7 +790,21 @@ function solicitarEliminarSeccion(urlEliminar, nombre, numUsuarios) {
     formDel.action = urlEliminar;
     spanNombre.textContent = nombre;
     if (numUsuarios > 0) {
-        spanAviso.innerHTML = `Hay <strong>${numUsuarios} usuario(s)</strong> asignados a esta sección. Al eliminarla, <strong>no se borrará ninguna cuenta</strong>: pasarán automáticamente a <em>Sin sección</em>.`;
+        const sCount = document.createElement('strong');
+        sCount.textContent = `${numUsuarios} usuario(s)`;
+        const sNoDel = document.createElement('strong');
+        sNoDel.textContent = 'no se borrará ninguna cuenta';
+        const emSin = document.createElement('em');
+        emSin.textContent = 'Sin sección';
+        spanAviso.replaceChildren(
+            document.createTextNode('Hay '),
+            sCount,
+            document.createTextNode(' asignados a esta sección. Al eliminarla, '),
+            sNoDel,
+            document.createTextNode(': pasarán automáticamente a '),
+            emSin,
+            document.createTextNode('.')
+        );
     } else {
         spanAviso.textContent = 'Esta sección no tiene usuarios asignados actualmente. ¿Desea eliminarla definitivamente?';
     }
@@ -951,7 +965,7 @@ function cancelarEliminarSeccion() {
     document.addEventListener('DOMContentLoaded', function() {
         const modalEl = document.getElementById('modalGestionarSecciones');
         if (modalEl && typeof bootstrap !== 'undefined') {
-            new bootstrap.Modal(modalEl).show();
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
     });
     {% endif %}

@@ -32,6 +32,7 @@ urlpatterns = [
     path('admin-panel/escenarios/<int:pk>/editar/', views.escenario_editar, name='escenario_editar'),
     path('admin-panel/escenarios/<int:pk>/activar/', views.escenario_activar, name='escenario_activar'),
     path('admin-panel/escenarios/<int:pk>/restaurar/', views.escenario_restaurar_recetas, name='escenario_restaurar_recetas'),
+    path('admin-panel/escenarios/<int:pk>/reiniciar/', views.escenario_reiniciar_completo, name='escenario_reiniciar_completo'),
     path('admin-panel/escenarios/<int:pk>/duplicar/', views.escenario_duplicar, name='escenario_duplicar'),
     path('admin-panel/escenarios/<int:pk>/inyectar-caso/', views.escenario_inyectar_caso, name='escenario_inyectar_caso'),
     path('admin-panel/escenarios/<int:pk>/eliminar/', views.escenario_eliminar, name='escenario_eliminar'),

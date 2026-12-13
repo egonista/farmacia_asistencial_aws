@@ -23,6 +23,50 @@
     </div>
 </div>
 
+{% if ultima_dispensacion_banner %}
+<div class="card border-0 border-start border-4 border-success shadow-sm mb-3 bg-success bg-opacity-10" id="bannerUltimaDispensacion">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+            <div>
+                <div class="fw-bold text-success small">
+                    <i class="bi bi-check-circle-fill me-1"></i>Impacto en Inventario e Historial — Entrega registrada ($0 Copago)
+                </div>
+                <div class="small text-dark">
+                    Receta <strong>{{ ultima_dispensacion_banner.numero_receta }}</strong> · Paciente: <strong>{{ ultima_dispensacion_banner.paciente }}</strong>
+                </div>
+            </div>
+            <button type="button" class="btn-close btn-sm" aria-label="Cerrar aviso" onclick="document.getElementById('bannerUltimaDispensacion').remove()"></button>
+        </div>
+        <div class="d-flex flex-column gap-1 mb-2">
+            {% for it in ultima_dispensacion_banner.items %}
+            <div class="bg-white border rounded px-2 py-1 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                <div>
+                    <strong>{{ it.medicamento_nombre }}</strong>
+                    <span class="text-muted">· Lote {{ it.lote }}:</span>
+                    {{ it.antes }} → <strong class="text-success">{{ it.despues }} {{ it.unidad }}</strong>
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle ms-1">(-{{ it.cantidad }})</span>
+                </div>
+                <a href="{% url 'farmacia:medicamento_detalle' it.medicamento_id %}" class="btn btn-sm btn-outline-success py-0 px-2 fw-semibold">
+                    <i class="bi bi-journal-text me-1"></i>Ver Historial de {{ it.medicamento_nombre }}
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="{% url 'dispensacion:dispensacion_detalle' ultima_dispensacion_banner.dispensacion_id %}" class="btn btn-sm btn-success fw-semibold">
+                <i class="bi bi-receipt me-1"></i>Ver Comprobante
+            </a>
+            <a href="{% url 'dispensacion:receta_imprimir' ultima_dispensacion_banner.receta_id %}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-dark fw-semibold">
+                <i class="bi bi-printer me-1"></i>Imprimir Receta
+            </a>
+            <a href="{% url 'farmacia:movimiento_list' %}" class="btn btn-sm btn-outline-secondary fw-semibold">
+                <i class="bi bi-clock-history me-1"></i>Historial General de Movimientos
+            </a>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <!-- Buscador Principal -->
 <div class="card shadow-sm border-0 mb-3">
     <div class="card-body py-3">
@@ -232,7 +276,7 @@
                                             </p>
                                             <div class="mb-3">
                                                 <label class="form-label fw-bold small">PIN del Químico Farmacéutico</label>
-                                                <input type="password" name="pin_qf" class="form-control" placeholder="PIN Q.F. (Simulación: 123456)" required autofocus>
+                                                <input type="password" name="pin_qf" class="form-control" placeholder="Ingrese su PIN personal de Q.F." required autofocus>
                                             </div>
                                             {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Químico Farmacéutico" firmante=user.get_full_name|default:user.username requerido=True altura="115" %}
                                         </div>

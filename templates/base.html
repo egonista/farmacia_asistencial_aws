@@ -69,7 +69,7 @@
             <div class="topbar-controls d-flex align-items-center gap-2 ms-auto">
                 {% if escenario_activo %}
                 <button type="button"
-                        class="topbar-scenario-btn badge rounded-pill bg-success bg-opacity-10 text-success border border-success-subtle px-2 py-1 fw-semibold d-none d-xl-inline-flex align-items-center gap-1 text-truncate"
+                        class="topbar-scenario-btn badge rounded-pill bg-success bg-opacity-10 text-success border border-success-subtle px-2 py-1 fw-semibold d-none d-lg-inline-flex align-items-center gap-1 text-truncate"
                         style="font-size: 0.72rem; cursor: pointer;"
                         data-bs-toggle="modal"
                         data-bs-target="#modalEscenarioActivo"
@@ -506,7 +506,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <!-- JS personalizado -->
-    <script src="{% static 'js/cesfam.js' %}?v=20261213num1"></script>
+    <script src="{% static 'js/cesfam.js' %}?v=20261213qa1"></script>
     {% if user.is_authenticated %}
     <!-- Notificaciones en tiempo real de cambio de escenario docente -->
     <div id="simulacionLiveContainer"
@@ -1180,6 +1180,7 @@
                 return;
             }
             ev.preventDefault();
+            const submitter = ev.submitter || null;
             window.abrirConfirmacion({
                 titulo: form.dataset.confirmTitle || 'Confirmar acción',
                 mensaje: form.dataset.confirm,
@@ -1187,7 +1188,11 @@
                 variante: form.dataset.confirmVariant || 'danger',
                 onConfirm: function() {
                     form.dataset.confirmado = '1';
-                    form.submit();
+                    if (submitter && typeof form.requestSubmit === 'function') {
+                        form.requestSubmit(submitter);
+                    } else {
+                        form.submit();
+                    }
                 }
             });
         });
@@ -1210,7 +1215,12 @@
                     if (el.tagName === 'A' && el.href) {
                         window.location.href = el.href;
                     } else if (el.form) {
-                        el.form.submit();
+                        el.dataset.confirmado = '1';
+                        if (typeof el.form.requestSubmit === 'function') {
+                            el.form.requestSubmit(el);
+                        } else {
+                            el.form.submit();
+                        }
                     } else {
                         el.dataset.confirmado = '1';
                         el.click();

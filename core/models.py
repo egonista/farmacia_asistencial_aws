@@ -608,6 +608,8 @@ class EscenarioSimulacion(models.Model):
                         'activo': True,
                         'en_cuarentena': False,
                         'motivo_cuarentena': '',
+                        'fecha_cuarentena': None,
+                        'usuario_cuarentena': None,
                     },
                 )
 
@@ -672,6 +674,8 @@ class EscenarioSimulacion(models.Model):
             for idx_f, med_fefo in enumerate(meds_fefo):
                 venc_critico = hoy + timedelta(days=12)
                 num_lote = f'SIM-FEFO-{self.pk}' if idx_f == 0 else f'SIM-FEFO-{self.pk}-{med_fefo.pk}'
+                en_ambos = med_fefo.pk in quiebre_ids
+                cant_fefo = max(1, min(3, med_fefo.stock_minimo - 1)) if (en_ambos and med_fefo.stock_minimo > 1) else 15
                 lote_crit, _ = Lote.objects.update_or_create(
                     medicamento=med_fefo,
                     numero_lote=num_lote,
@@ -679,14 +683,23 @@ class EscenarioSimulacion(models.Model):
                     defaults={
                         'fecha_fabricacion': hoy - timedelta(days=180),
                         'fecha_vencimiento': venc_critico,
-                        'cantidad_inicial': 20,
-                        'cantidad_actual': 15,
+                        'cantidad_inicial': max(cant_fefo, 15 if not en_ambos else cant_fefo),
+                        'cantidad_actual': cant_fefo,
                         'proveedor': 'Simulación Docente FEFO',
                         'activo': True,
                         'en_cuarentena': False,
                         'motivo_cuarentena': '',
+                        'fecha_cuarentena': None,
+                        'usuario_cuarentena': None,
                     },
                 )
+                if en_ambos and med_fefo.stock_total >= med_fefo.stock_minimo:
+                    Lote.objects.filter(
+                        medicamento=med_fefo,
+                        activo=True,
+                        en_cuarentena=False,
+                        fecha_vencimiento__gt=hoy,
+                    ).exclude(pk=lote_crit.pk).update(cantidad_actual=0)
                 msg_crit = f'Lote crítico simulado ({lote_crit.numero_lote}) vence en 12 días — Escenario "{self.nombre}".'
                 if not AlertaSistema.objects.filter(tipo='vencimiento_critico', lote=lote_crit.numero_lote, leida=False).exists():
                     AlertaSistema.objects.create(
@@ -715,6 +728,8 @@ class EscenarioSimulacion(models.Model):
                         'activo': True,
                         'en_cuarentena': False,
                         'motivo_cuarentena': '',
+                        'fecha_cuarentena': None,
+                        'usuario_cuarentena': None,
                     },
                 )
                 msg_venc = f'Lote vencido en vitrina ({lote_venc.numero_lote}, vencido hace 7 días) pendiente de baja a cuarentena — Escenario "{self.nombre}".'

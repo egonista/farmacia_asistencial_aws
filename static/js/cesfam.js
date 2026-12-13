@@ -321,6 +321,7 @@ function inicializarPanelesFirma() {
         ajustarTamanoCanvas(false);
     });
 }
+document.addEventListener('cesfam:live-filter-updated', inicializarPanelesFirma);
 
 // ============================================================
 // FEFO - Helpers para selección de lotes

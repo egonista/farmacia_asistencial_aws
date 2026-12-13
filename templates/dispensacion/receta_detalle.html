@@ -395,7 +395,7 @@
                     </p>
                     <div class="mb-3">
                         <label class="form-label fw-bold small">PIN del Químico Farmacéutico</label>
-                        <input type="password" name="pin_qf" class="form-control" placeholder="PIN Q.F. (Simulación: 123456)" required autofocus>
+                        <input type="password" name="pin_qf" class="form-control" placeholder="Ingrese su PIN personal de Q.F." required autofocus>
                     </div>
                     {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Químico Farmacéutico" firmante=user.get_full_name|default:user.username requerido=True altura="115" %}
                 </div>

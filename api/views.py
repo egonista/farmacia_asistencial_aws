@@ -7,7 +7,7 @@ from rest_framework.permissions import IsAuthenticated, BasePermission, SAFE_MET
 from rest_framework.response import Response
 
 from core.models import Paciente
-from core.utils import validar_rut, formatear_rut
+from core.utils import validar_rut, formatear_rut, limpiar_firma_base64
 from farmacia.models import Medicamento, Lote, CategoriaMedicamento
 from dispensacion.models import Receta, Dispensacion
 
@@ -341,9 +341,20 @@ class RecetaSerializer(serializers.ModelSerializer):
         fields = super().get_fields()
         if self.instance is not None:
             fields['tipo'].read_only = True
+            fields['paciente'].read_only = True
         return fields
 
     def validate(self, attrs):
+        paciente = attrs.get('paciente', getattr(self.instance, 'paciente', None))
+        medico = attrs.get('medico', getattr(self.instance, 'medico', None))
+        if paciente is not None and not paciente.activo:
+            raise serializers.ValidationError({
+                'paciente': 'No se puede asociar una receta a un paciente inactivo.'
+            })
+        if medico is not None and not medico.habilitado:
+            raise serializers.ValidationError({
+                'medico': 'El médico prescriptor seleccionado se encuentra inhabilitado.'
+            })
         emision = attrs.get('fecha_emision', getattr(self.instance, 'fecha_emision', None))
         vencimiento = attrs.get('fecha_vencimiento', getattr(self.instance, 'fecha_vencimiento', None))
         if emision and vencimiento and vencimiento < emision:
@@ -386,6 +397,10 @@ class DispensacionSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'receta': 'La receta se encuentra vencida o anulada y no puede dispensarse.'
                 })
+            if receta.tiene_error_normativo:
+                raise serializers.ValidationError({
+                    'receta': 'La receta presenta inconsistencia normativa (medicamento controlado en receta no controlada).'
+                })
             if (
                 request is not None
                 and receta.es_controlada
@@ -399,6 +414,8 @@ class DispensacionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'tercero_autorizado': 'Debe indicar el tercero autorizado cuando retiro_tercero es verdadero.'
             })
+        if 'firma_dispensador' in attrs:
+            attrs['firma_dispensador'] = limpiar_firma_base64(attrs.get('firma_dispensador', ''))
         return attrs
 
 

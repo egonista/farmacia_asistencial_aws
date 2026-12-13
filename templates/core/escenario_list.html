@@ -35,7 +35,7 @@
         <strong>Escenario Activo para Estudiantes (Técnico y Q.F.):</strong>
         <span class="fw-bold">{{ escenario_activo.nombre }}</span>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
         <button type="button"
                 class="btn btn-dark btn-compact-action btn-inyectar-caso"
                 data-bs-toggle="modal"
@@ -43,6 +43,16 @@
                 data-url="{% url 'core:escenario_inyectar_caso' escenario_activo.pk %}"
                 data-nombre="{{ escenario_activo.nombre }}">
             <i class="bi bi-lightning-fill text-warning"></i>Inyectar Caso Rápido
+        </button>
+        <button type="button"
+                class="btn btn-outline-danger btn-compact-action btn-reiniciar-escenario-completo"
+                data-bs-toggle="modal"
+                data-bs-target="#modalReiniciarEscenarioCompleto"
+                data-url="{% url 'core:escenario_reiniciar_completo' escenario_activo.pk %}"
+                data-nombre="{{ escenario_activo.nombre }}"
+                data-recetas="{{ escenario_activo.recetas.count }}"
+                data-tiene-incidencias="{% if escenario_activo.modalidad == 'INCIDENCIAS' %}1{% else %}0{% endif %}">
+            <i class="bi bi-arrow-clockwise"></i>Reiniciar Escenario
         </button>
         <span class="badge bg-success">En Curso</span>
     </div>
@@ -161,6 +171,18 @@
                                 data-recetas="{{ esc.total_recetas }}">
                             <i class="bi bi-arrow-counterclockwise"></i>Restaurar Recetas
                         </button>
+
+                        <button type="button"
+                                class="btn btn-outline-danger btn-compact-action btn-reiniciar-escenario-completo"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modalReiniciarEscenarioCompleto"
+                                data-url="{% url 'core:escenario_reiniciar_completo' esc.pk %}"
+                                data-nombre="{{ esc.nombre }}"
+                                data-recetas="{{ esc.total_recetas }}"
+                                data-tiene-incidencias="{% if esc.modalidad == 'INCIDENCIAS' %}1{% else %}0{% endif %}"
+                                title="Restaurar recetas, incidencias (quiebre, FEFO, carro) y alertas al estado inicial del escenario">
+                            <i class="bi bi-arrow-clockwise"></i>Reiniciar Escenario
+                        </button>
                     </div>
 
                     {% if esc.activo %}
@@ -197,6 +219,42 @@
         </div>
     </div>
     {% endfor %}
+</div>
+
+<!-- Modal Confirmar Reiniciar Escenario Completo (Recetas + Incidencias + Alertas) -->
+<div class="modal fade" id="modalReiniciarEscenarioCompleto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="bi bi-arrow-clockwise me-2"></i>Reiniciar Escenario al Estado Inicial</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" id="formReiniciarEscenarioCompleto" action="">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <p class="small mb-2">
+                        ¿Desea reiniciar por completo el escenario <strong id="reiniciarCompletoNombre"></strong>
+                        (<strong id="reiniciarCompletoRecetas">0</strong> receta(s)) a su estado inicial?
+                    </p>
+                    <ul class="small text-muted mb-3">
+                        <li>Las recetas del escenario volverán a <strong>Pendiente</strong> (revirtiendo entregas, cuotas GES y stock consumido por ellas).</li>
+                        <li id="liReiniciarIncidencias">Se volverán a disparar todas las <strong>incidencias configuradas</strong> (quiebre de stock, lote crítico FEFO + vencido en vitrina y consumo/precinto roto en Carro Clínico).</li>
+                        <li>Todas las <strong>alertas de la campana</strong> volverán a aparecer activas y sin leer, notificando a los perfiles conectados.</li>
+                    </ul>
+                    <div class="alert alert-light border py-2 small mb-0 text-muted">
+                        <i class="bi bi-shield-check text-success me-1"></i>
+                        <strong>No se eliminan</strong> tus cuentas de usuario, contraseñas, otros escenarios ni el banco general de pacientes.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger btn-sm fw-bold">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Sí, Reiniciar Todo el Escenario
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <!-- Modal Confirmar Restaurar Recetas del Escenario -->
@@ -368,6 +426,18 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('formRestaurarEscenario').action = this.dataset.url;
             document.getElementById('restaurarEscenarioNombre').textContent = this.dataset.nombre;
             document.getElementById('restaurarRecetasCount').textContent = this.dataset.recetas;
+        });
+    });
+
+    document.querySelectorAll('.btn-reiniciar-escenario-completo').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            document.getElementById('formReiniciarEscenarioCompleto').action = this.dataset.url;
+            document.getElementById('reiniciarCompletoNombre').textContent = this.dataset.nombre;
+            document.getElementById('reiniciarCompletoRecetas').textContent = this.dataset.recetas;
+            const liInc = document.getElementById('liReiniciarIncidencias');
+            if (liInc) {
+                liInc.classList.toggle('d-none', this.dataset.tieneIncidencias !== '1');
+            }
         });
     });
 

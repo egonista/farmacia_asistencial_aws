@@ -14,11 +14,18 @@ __pycache__/
 .env.local
 .env.*.local
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Bases de datos locales y respaldos temporales
 db.sqlite3
 db.sqlite3-journal
 *.sqlite3
+respaldo_*.json
+*respaldo*.json
+backup_*.json
 mongo_fallback/
 
 # Archivos estáticos compilados y media local

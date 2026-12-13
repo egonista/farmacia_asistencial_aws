@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="es-CL">
 <head>
@@ -151,7 +152,7 @@
     <main class="wrapper">
         <div class="card">
             <div class="card-header">
-                <img src="/static/img/inacap_logo.png" alt="INACAP" class="logo" onerror="this.style.display='none'">
+                <img src="{% static 'img/inacap_logo.png' %}" alt="INACAP" class="logo" onerror="this.style.display='none'">
                 <span class="brand-pill">Farmacia Asistencial CESFAM · INACAP</span>
             </div>
             <div class="card-body">

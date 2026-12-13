@@ -15,17 +15,31 @@ class SecurityHeadersMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        from django.conf import settings
+
         response = self.get_response(request)
         response['X-Content-Type-Options'] = 'nosniff'
         response['X-Frame-Options'] = 'DENY'
         response['X-XSS-Protection'] = '1; mode=block'
         response['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+
+        s3_origins = ['https://*.s3.amazonaws.com', 'https://*.s3.us-east-1.amazonaws.com']
+        region = (getattr(settings, 'AWS_S3_REGION_NAME', '') or '').strip()
+        if region and region != 'us-east-1':
+            s3_origins.append(f'https://*.s3.{region}.amazonaws.com')
+        custom_domain = (getattr(settings, 'AWS_S3_CUSTOM_DOMAIN', '') or '').strip()
+        if custom_domain:
+            origin = custom_domain if custom_domain.startswith('https://') else f'https://{custom_domain}'
+            if origin not in s3_origins:
+                s3_origins.append(origin)
+        s3_src = ' '.join(s3_origins)
+
         response['Content-Security-Policy'] = (
-            "default-src 'self' https://*.s3.amazonaws.com; "
-            "script-src 'self' https://*.s3.amazonaws.com 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-            "style-src 'self' https://*.s3.amazonaws.com 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
-            "font-src 'self' https://*.s3.amazonaws.com https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-            "img-src 'self' https://*.s3.amazonaws.com data:; "
+            f"default-src 'self' {s3_src}; "
+            f"script-src 'self' {s3_src} 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+            f"style-src 'self' {s3_src} 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
+            f"font-src 'self' {s3_src} https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+            f"img-src 'self' {s3_src} data:; "
             "connect-src 'self'; "
             "base-uri 'self'; "
             "form-action 'self'; "

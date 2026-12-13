@@ -3,6 +3,7 @@ Vistas del módulo Carros Clínicos del Sistema CESFAM Farmacia.
 Control estricto del ciclo de Carro de Paro y Carro Unidosis:
 OPERATIVO -> Rotura de precinto por consumo -> INCOMPLETO_EN_REPOSICION -> Reposición con nuevo precinto -> OPERATIVO.
 """
+import logging
 from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import render, redirect, get_object_or_404
@@ -12,6 +13,8 @@ from .models import CarroClinico, PlantillaItemCarro, ConsumoCarroClinico, Repos
 from farmacia.models import Medicamento, Lote, MovimientoStock
 from core.utils import registrar_auditoria, registrar_auditoria_libro_controlados
 from core.decorators import rol_requerido, denegar_acceso
+
+logger = logging.getLogger(__name__)
 
 
 @rol_requerido('admin', 'quimico', 'tecnico', 'clinico')
@@ -27,7 +30,9 @@ def carro_list(request):
             )
         try:
             nombre = request.POST.get('nombre', '').strip()
-            tipo = request.POST.get('tipo', CarroClinico.TipoCarro.PARO)
+            tipo = (request.POST.get('tipo') or CarroClinico.TipoCarro.PARO).strip()
+            if tipo not in dict(CarroClinico.TipoCarro.choices):
+                raise ValueError('El tipo de carro clínico seleccionado no es válido.')
             ubicacion = request.POST.get('ubicacion_fisica', '').strip()
             es_paro = tipo == CarroClinico.TipoCarro.PARO
             precinto = request.POST.get('numero_precinto', '').strip() if es_paro else ''
@@ -56,8 +61,11 @@ def carro_list(request):
             )
             messages.success(request, f'Carro "{carro.nombre}" creado correctamente.')
             return redirect('carros_clinicos:carro_detalle', pk=carro.pk)
-        except Exception as e:
-            messages.error(request, f'No fue posible crear el carro: {e}')
+        except ValueError as ve:
+            messages.error(request, str(ve))
+        except Exception:
+            logger.exception('Error inesperado al crear carro clínico')
+            messages.error(request, 'No fue posible crear el carro clínico. Verifique los datos e intente nuevamente.')
 
     carros = (
         CarroClinico.objects.filter(activo=True)
@@ -85,10 +93,16 @@ def carro_detalle(request, pk):
         accion = request.POST.get('accion')
         if accion == 'agregar_item_plantilla':
             try:
-                med = get_object_or_404(Medicamento, pk=request.POST.get('medicamento_id'))
-                cant_req = int(request.POST.get('cantidad_requerida', 5) or 5)
-                cant_act_raw = request.POST.get('cantidad_actual', '')
-                cant_act = int(cant_act_raw) if str(cant_act_raw).strip() != '' else cant_req
+                med_raw = (request.POST.get('medicamento_id') or '').strip()
+                if not med_raw.isdigit():
+                    raise ValueError('Debe seleccionar un medicamento válido.')
+                med = get_object_or_404(Medicamento, pk=int(med_raw), activo=True)
+                try:
+                    cant_req = int(request.POST.get('cantidad_requerida', 5) or 5)
+                    cant_act_raw = request.POST.get('cantidad_actual', '')
+                    cant_act = int(cant_act_raw) if str(cant_act_raw).strip() != '' else cant_req
+                except (TypeError, ValueError):
+                    raise ValueError('Las cantidades deben ser números enteros válidos.')
                 ubic_carro = request.POST.get('ubicacion_en_carro', 'Cajón Principal').strip() or 'Cajón Principal'
 
                 if cant_req <= 0:
@@ -132,8 +146,11 @@ def carro_detalle(request, pk):
                 )
                 lote_txt = f' (Lote FEFO asignado: {lote_fefo.numero_lote})' if lote_fefo else ' (sin stock FEFO vigente en farmacia)'
                 messages.success(request, f'Ítem {med.nombre_generico} guardado en la plantilla del carro{lote_txt}.')
-            except Exception as e:
-                messages.error(request, f'No se pudo actualizar la dotación: {e}')
+            except ValueError as ve:
+                messages.error(request, str(ve))
+            except Exception:
+                logger.exception('Error inesperado al actualizar plantilla del carro %s', carro.pk)
+                messages.error(request, 'No se pudo actualizar la dotación del carro. Verifique los datos e intente nuevamente.')
             return redirect('carros_clinicos:carro_detalle', pk=carro.pk)
 
     items = carro.plantilla_items.all().select_related('medicamento').prefetch_related(
@@ -329,8 +346,9 @@ def item_plantilla_editar(request, pk, item_pk):
         )
     except ValueError as ve:
         messages.error(request, str(ve))
-    except Exception as e:
-        messages.error(request, f'No fue posible editar el ítem: {e}')
+    except Exception:
+        logger.exception('Error inesperado al editar ítem de plantilla de carro %s', carro.pk)
+        messages.error(request, 'No fue posible editar el ítem del carro. Verifique los datos e intente nuevamente.')
 
     return redirect('carros_clinicos:carro_detalle', pk=carro.pk)
 
@@ -389,10 +407,13 @@ def registrar_consumo(request, pk):
     if request.method == 'POST':
         try:
             with transaction.atomic():
-                carro = get_object_or_404(CarroClinico.objects.select_for_update(), pk=pk)
+                carro = get_object_or_404(CarroClinico.objects.select_for_update(), pk=pk, activo=True)
+                item_raw = (request.POST.get('item') or '').strip()
+                if not item_raw.isdigit():
+                    raise ValueError('Debe seleccionar un medicamento válido del carro.')
                 item = get_object_or_404(
                     PlantillaItemCarro.objects.select_for_update().select_related('medicamento'),
-                    pk=request.POST.get('item'),
+                    pk=int(item_raw),
                     carro=carro
                 )
                 cantidad = int(request.POST.get('cantidad', 0) or 0)
@@ -447,8 +468,9 @@ def registrar_consumo(request, pk):
                 )
         except ValueError as ve:
             messages.error(request, str(ve))
-        except Exception as e:
-            messages.error(request, f'No fue posible registrar el consumo: {e}')
+        except Exception:
+            logger.exception('Error inesperado al registrar consumo en carro %s', pk)
+            messages.error(request, 'No fue posible registrar el consumo en el carro. Verifique los datos e intente nuevamente.')
 
     return redirect('carros_clinicos:carro_detalle', pk=pk)
 
@@ -466,15 +488,19 @@ def reponer_carro(request, pk):
     if request.method == 'POST':
         try:
             with transaction.atomic():
-                carro = get_object_or_404(CarroClinico.objects.select_for_update(), pk=pk)
+                carro = get_object_or_404(CarroClinico.objects.select_for_update(), pk=pk, activo=True)
+                item_raw = (request.POST.get('item') or '').strip()
+                lote_raw = (request.POST.get('lote') or '').strip()
+                if not item_raw.isdigit() or not lote_raw.isdigit():
+                    raise ValueError('Debe seleccionar un ítem y un lote FEFO válidos para la reposición.')
                 item = get_object_or_404(
                     PlantillaItemCarro.objects.select_for_update().select_related('medicamento'),
-                    pk=request.POST.get('item'),
+                    pk=int(item_raw),
                     carro=carro
                 )
                 lote = get_object_or_404(
                     Lote.objects.select_for_update().select_related('medicamento'),
-                    pk=request.POST.get('lote')
+                    pk=int(lote_raw)
                 )
                 cantidad = int(request.POST.get('cantidad', 0) or 0)
                 nuevo_precinto = request.POST.get('nuevo_precinto', '').strip() if carro.requiere_precinto else ''
@@ -596,7 +622,8 @@ def reponer_carro(request, pk):
                     )
         except ValueError as ve:
             messages.error(request, str(ve))
-        except Exception as e:
-            messages.error(request, f'No fue posible completar la reposición: {e}')
+        except Exception:
+            logger.exception('Error inesperado al completar reposición del carro %s', pk)
+            messages.error(request, 'No fue posible completar la reposición del carro. Verifique los datos e intente nuevamente.')
 
     return redirect('carros_clinicos:carro_detalle', pk=pk)

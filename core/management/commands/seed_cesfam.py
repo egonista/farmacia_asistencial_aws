@@ -4,6 +4,7 @@ Puebla PostgreSQL y MongoDB con datos clínicos chilenos realistas.
 Autores: Egon Muñoz Muttel y Renato Suazo Burgos - INACAP 2026.
 """
 import os
+import secrets
 from datetime import date, timedelta, datetime, timezone
 import pyotp
 from django.core.management.base import BaseCommand
@@ -59,15 +60,16 @@ class Command(BaseCommand):
             if not SeccionCurso.objects.filter(nombre__iexact=nom_sec).exists():
                 SeccionCurso.objects.create(nombre=nom_sec, descripcion=desc_sec, activa=True)
 
-        # Credenciales parametrizadas por entorno (con fallback solo para taller local)
+        # Credenciales parametrizadas por entorno (sin secretos quemados en código fuente)
         seed_password_env = os.environ.get('SEED_USER_PASSWORD', '').strip()
         seed_qf_pin_env = os.environ.get('SEED_QF_PIN', '').strip()
-        seed_password = seed_password_env or 'Inacap2026!'
-        seed_qf_pin = seed_qf_pin_env or '123456'
-        if not seed_password_env or not seed_qf_pin_env:
+        seed_password = seed_password_env or secrets.token_urlsafe(12)
+        seed_qf_pin = seed_qf_pin_env or f'{secrets.randbelow(900000) + 100000}'
+        credenciales_autogeneradas = not seed_password_env or not seed_qf_pin_env
+        if credenciales_autogeneradas:
             self.stdout.write(self.style.WARNING(
-                "  [AVISO] SEED_USER_PASSWORD y/o SEED_QF_PIN no definidos en entorno; "
-                "usando valores de respaldo de taller local."
+                "  [AVISO] SEED_USER_PASSWORD y/o SEED_QF_PIN no definidos en .env; "
+                "se generaron credenciales efímeras aleatorias para cuentas nuevas."
             ))
 
         # PIN hasheado para 2FA de Químico Farmacéutico

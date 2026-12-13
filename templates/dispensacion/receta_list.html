@@ -95,14 +95,18 @@
                             <td class="whitespace-nowrap text-nowrap small">{{ r.get_tipo_display }}</td>
                             <td>
                                 <div class="d-flex flex-wrap gap-1">
-                                    {% if r.esta_vencida %}
+                                    {% if r.estado == 'anulada' %}
+                                    <span class="badge bg-danger">Anulada</span>
+                                    {% elif r.estado == 'total' %}
+                                    <span class="badge bg-success">Dispensada Totalmente</span>
+                                    {% elif r.esta_vencida %}
                                     <span class="badge bg-danger">Vencida</span>
                                     {% elif r.es_controlada and not r.autorizada_qf %}
                                     <span class="badge bg-warning text-dark border border-danger">Req. Autorización Q.F.</span>
                                     {% elif r.es_controlada and r.autorizada_qf %}
                                     <span class="badge bg-success">Autorizada Q.F.</span>
                                     {% else %}
-                                    <span class="badge bg-{% if r.estado == 'pendiente' %}warning text-dark{% elif r.estado == 'total' %}success{% elif r.estado == 'anulada' %}danger{% else %}secondary{% endif %}">{{ r.get_estado_display }}</span>
+                                    <span class="badge bg-{% if r.estado == 'pendiente' %}warning text-dark{% elif r.estado == 'parcial' %}info text-dark{% else %}secondary{% endif %}">{{ r.get_estado_display }}</span>
                                     {% endif %}
                                     {% if r.esta_vigente %}
                                     <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">Vigente</span>

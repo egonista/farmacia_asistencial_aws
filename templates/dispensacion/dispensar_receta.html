@@ -52,7 +52,7 @@
                         <select name="lote_{{ info.detalle.id }}" class="form-select">
                             {% for l in info.lotes_fefo %}
                             <option value="{{ l.pk }}" {% if info.lote_sugerido and l.pk == info.lote_sugerido.pk %}selected{% endif %}>
-                                {{ l.numero_lote }} ({{ l.ubicacion.nombre }}) - Stock: {{ l.cantidad_actual }} {{ info.detalle.medicamento.unidad_medida_plural }} - Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }}{% if forloop.first %} ✓ 1° FEFO{% endif %}
+                                {{ l.numero_lote }} ({{ l.ubicacion.nombre }}) - Stock: {{ l.cantidad_actual }} {{ info.detalle.medicamento.unidad_medida_plural }} - Vence: {{ l.fecha_vencimiento|date:"d/m/Y" }}{% if info.lote_sugerido and l.pk == info.lote_sugerido.pk %} ✓ 1° FEFO{% elif not l.es_elegible_tratamiento %} (No cubre {{ info.detalle.dias_tratamiento }} días){% endif %}
                             </option>
                             {% endfor %}
                         </select>
@@ -62,7 +62,7 @@
                             Sin stock vigente en <strong>Vitrina</strong>.
                             {% if info.stock_bodega > 0 %}
                             Hay <strong>{{ info.stock_bodega }} {{ info.detalle.medicamento.unidad_medida_plural }}</strong> en Bodega Central —
-                            <a href="{% url 'farmacia:traspaso' %}?medicamento={{ info.detalle.medicamento.pk }}" class="fw-bold alert-link">Realizar traspaso</a>.
+                            <a href="{% url 'farmacia:traspaso' %}?medicamento={{ info.detalle.medicamento.pk }}&next={{ request.get_full_path|urlencode }}" class="fw-bold alert-link">Realizar traspaso</a>.
                             {% else %}
                             Sin existencias en Bodega ni Vitrina.
                             {% endif %}

@@ -164,7 +164,7 @@
                             <td class="small">{{ r.medico }}</td>
                             <td class="small">{{ r.get_tipo_display }}</td>
                             <td class="small">{{ r.fecha_emision|date:"d/m/Y" }}</td>
-                            <td><span class="badge bg-{% if r.estado == 'pendiente' %}warning text-dark{% elif r.estado == 'total' %}success{% else %}secondary{% endif %}">{{ r.get_estado_display }}</span></td>
+                            <td><span class="badge bg-{% if r.estado == 'anulada' or r.esta_vencida %}danger{% elif r.estado == 'total' %}success{% elif r.estado == 'parcial' %}info text-dark{% elif r.estado == 'pendiente' %}warning text-dark{% else %}secondary{% endif %}">{% if r.esta_vencida and r.estado == 'pendiente' %}Vencida{% else %}{{ r.get_estado_display }}{% endif %}</span></td>
                             <td><a href="{% url 'dispensacion:receta_detalle' r.pk %}" class="btn btn-sm btn-outline-dark"><i class="bi bi-eye"></i></a></td>
                         </tr>
                         {% empty %}

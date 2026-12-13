@@ -9,6 +9,7 @@ from django.contrib import messages
 from django.db import IntegrityError
 from django.db.models import Count, ProtectedError, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.decorators import denegar_acceso, rol_requerido
@@ -48,7 +49,7 @@ def _parse_fecha_iso(valor, default=None):
 )
 def inscripcion_list(request):
     """Lista de inscripciones GES con búsqueda, vigencia, avance de cuotas y acreditación."""
-    hoy = date.today()
+    hoy = timezone.localdate()
     query = request.GET.get('q', '').strip()
     mostrar_inactivas = request.GET.get('estado', '').strip().lower() == 'todas'
     escenario_activo, filtrar_por_escenario, vista_escenario = obtener_filtro_escenario(request)
@@ -79,16 +80,23 @@ def inscripcion_list(request):
 
     inscripciones_lista = list(inscripciones_qs.order_by('-activa', 'patologia__codigo', 'paciente__apellido_paterno'))
 
-    # Precargar conteo de cuotas entregadas por (inscripcion_id, canasta_id)
+    # Precargar conteo de cuotas entregadas dentro del período vigente de cada inscripción
     cuotas_counts = {}
     if inscripciones_lista:
         insc_ids = [i.pk for i in inscripciones_lista]
-        for row in (
+        periodos_por_insc = {
+            i.pk: (i.fecha_inicio_periodo, i.fecha_fin_periodo)
+            for i in inscripciones_lista
+        }
+        for c_insc_id, c_can_id, c_fecha in (
             CuotaGES.objects.filter(inscripcion_id__in=insc_ids)
-            .values('inscripcion_id', 'canasta_id')
-            .annotate(total=Count('id'))
+            .values_list('inscripcion_id', 'canasta_id', 'fecha_entrega')
         ):
-            cuotas_counts[(row['inscripcion_id'], row['canasta_id'])] = row['total']
+            ini_p, fin_p = periodos_por_insc[c_insc_id]
+            f_local = timezone.localtime(c_fecha).date() if timezone.is_aware(c_fecha) else c_fecha.date()
+            if ini_p <= f_local <= fin_p:
+                key = (c_insc_id, c_can_id)
+                cuotas_counts[key] = cuotas_counts.get(key, 0) + 1
 
     for insc in inscripciones_lista:
         insc.periodo_vencido = insc.fecha_fin_periodo < hoy
@@ -213,7 +221,12 @@ def inscripcion_detalle(request, pk):
 
     canastas_info = []
     for canasta in canastas:
-        cuotas_qs = CuotaGES.objects.filter(inscripcion=inscripcion, canasta=canasta)
+        cuotas_qs = CuotaGES.objects.filter(
+            inscripcion=inscripcion,
+            canasta=canasta,
+            fecha_entrega__date__gte=inscripcion.fecha_inicio_periodo,
+            fecha_entrega__date__lte=inscripcion.fecha_fin_periodo,
+        )
         cuotas_usadas = cuotas_qs.count()
         unidades_entregadas = cuotas_qs.aggregate(total=Sum('cantidad_entregada'))['total'] or 0
         total_anual = canasta.cantidad_por_cuota * canasta.cuotas_autorizadas
@@ -257,7 +270,7 @@ def inscripcion_gestionar(request, pk):
         pk=pk,
     )
     accion = (request.POST.get('accion') or '').strip()
-    hoy = date.today()
+    hoy = timezone.localdate()
 
     if accion == 'renovar_periodo':
         ant_fin = inscripcion.fecha_fin_periodo.strftime('%d/%m/%Y')
@@ -268,6 +281,11 @@ def inscripcion_gestionar(request, pk):
         if nueva_fin is None or nueva_fin < hoy:
             messages.error(request, 'La nueva fecha de término debe ser válida y posterior o igual a hoy.')
             return redirect('ges:inscripcion_detalle', pk=inscripcion.pk)
+        # Archivar cuotas previas del mismo día en el ciclo anterior para reiniciar el saldo anual sin perder historial
+        CuotaGES.objects.filter(
+            inscripcion=inscripcion,
+            fecha_entrega__date__gte=hoy,
+        ).update(fecha_entrega=timezone.now() - timedelta(days=1))
         inscripcion.fecha_inicio_periodo = hoy
         inscripcion.fecha_fin_periodo = nueva_fin
         inscripcion.activa = True
@@ -334,7 +352,7 @@ def inscripcion_gestionar(request, pk):
 )
 def verificar_ges(request, paciente_pk):
     """Verificación automática de patologías GES activas, vigencia y saldo de cuotas."""
-    hoy = date.today()
+    hoy = timezone.localdate()
     paciente = get_object_or_404(Paciente, pk=paciente_pk)
     inscripciones = InscripcionGES.objects.filter(
         paciente=paciente, activa=True
@@ -346,7 +364,10 @@ def verificar_ges(request, paciente_pk):
         canastas = CanastaGES.objects.filter(patologia=insc.patologia).select_related('medicamento')
         for canasta in canastas:
             cuotas_usadas = CuotaGES.objects.filter(
-                inscripcion=insc, canasta=canasta
+                inscripcion=insc,
+                canasta=canasta,
+                fecha_entrega__date__gte=insc.fecha_inicio_periodo,
+                fecha_entrega__date__lte=insc.fecha_fin_periodo,
             ).count()
             tiene_saldo = cuotas_usadas < canasta.cuotas_autorizadas
             puede_despachar = periodo_vigente and tiene_saldo

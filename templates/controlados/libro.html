@@ -13,11 +13,32 @@
     </div>
 </div>
 
+<!-- Alerta real de descuadre si el stock físico difiere del último saldo foliado -->
+{% if alertas_descuadre %}
+<div class="alert alert-danger d-flex align-items-start gap-2 shadow-sm mb-3" role="alert">
+    <i class="bi bi-exclamation-octagon-fill fs-5 mt-1"></i>
+    <div class="small">
+        <strong class="d-block">Alerta de Descuadre Detectada ({{ alertas_descuadre|length }} lote{{ alertas_descuadre|length|pluralize:"s" }})</strong>
+        {% for item in alertas_descuadre %}
+        <div>
+            <strong>{{ item.medicamento.nombre_generico }}</strong> · Lote <code>{{ item.lote.numero_lote }}</code>:
+            Libro = <strong>{{ item.saldo_libro }}</strong> vs. Stock Físico = <strong>{{ item.stock_fisico }}</strong>
+            (Diferencia: <strong>{{ item.diferencia }}</strong>).
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
 <!-- Tabla Única y Simple de Movimientos de Medicamentos Controlados -->
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-journal-text text-danger me-2"></i>Historial de Entregas e Ingresos de Medicamentos Controlados</span>
+        {% if alertas_descuadre %}
+        <span class="badge bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>{{ alertas_descuadre|length }} Descuadre{{ alertas_descuadre|length|pluralize:"s" }}</span>
+        {% else %}
         <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Saldos al Día</span>
+        {% endif %}
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
@@ -88,13 +109,13 @@
 
 <!-- Modal Nuevo Movimiento de Controlados -->
 <div class="modal fade" id="modalNuevoControlado" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header bg-danger text-white">
                 <h5 class="modal-title"><i class="bi bi-shield-lock-fill me-2"></i>Asentar Movimiento en Libro de Controlados</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <form method="post" action="{% url 'controlados:registro' %}">
+            <form method="post" action="{% url 'controlados:registro' %}" class="d-flex flex-column overflow-hidden">
                 {% csrf_token %}
                 <div class="modal-body">
                     <div class="row g-3">
@@ -109,10 +130,8 @@
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Lote</label>
                             <select name="lote" id="selectLote" class="form-select" required>
-                                {% for m in medicamentos_controlados %}
-                                    {% for l in m.lotes.all %}
-                                    <option value="{{ l.pk }}" data-med="{{ m.pk }}">{{ m.nombre_generico }} — Lote {{ l.numero_lote }} (Stock: {{ l.cantidad_actual }} {{ m.unidad_medida_plural }})</option>
-                                    {% endfor %}
+                                {% for l in lotes_controlados %}
+                                <option value="{{ l.pk }}" data-med="{{ l.medicamento_id }}">{{ l.medicamento.nombre_generico }} — Lote {{ l.numero_lote }} ({{ l.ubicacion.nombre }} · Stock: {{ l.cantidad_actual }} {{ l.medicamento.unidad_medida_plural }})</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -162,7 +181,7 @@
                                     <div class="mb-3">
                                         <label class="form-label text-danger fw-bold mb-1"><i class="bi bi-key-fill me-1"></i>PIN de Autorización del Químico Farmacéutico</label>
                                         <div class="input-group">
-                                            <input type="password" name="pin_2fa" id="pin_2fa" class="form-control" placeholder="Ingrese su PIN personal de autorización (por defecto: 123456)" required maxlength="10">
+                                            <input type="password" name="pin_2fa" id="pin_2fa" class="form-control" placeholder="Ingrese su PIN personal de autorización" required maxlength="12">
                                             <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
                                         </div>
                                     </div>
@@ -185,14 +204,35 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const selMed = document.getElementById('selectMedicamento');
+    const selLote = document.getElementById('selectLote');
     const lblUni = document.getElementById('lblControladoUnidad');
-    if (selMed && lblUni) {
-        function syncCtrlUnidad() {
-            const opt = selMed.options[selMed.selectedIndex];
-            lblUni.textContent = (opt && opt.dataset && opt.dataset.unidadPlural) || 'Unidades';
+
+    function sincronizarLotesYUnidad() {
+        if (!selMed) return;
+        const optMed = selMed.options[selMed.selectedIndex];
+        const medId = selMed.value;
+        if (lblUni) {
+            lblUni.textContent = (optMed && optMed.dataset && optMed.dataset.unidadPlural) || 'Unidades';
         }
-        selMed.addEventListener('change', syncCtrlUnidad);
-        syncCtrlUnidad();
+        if (selLote) {
+            let primeroVisible = null;
+            let actualValido = false;
+            Array.from(selLote.options).forEach(function(opt) {
+                const coincide = !medId || opt.dataset.med === medId;
+                opt.hidden = !coincide;
+                opt.disabled = !coincide;
+                if (coincide && !primeroVisible) primeroVisible = opt;
+                if (coincide && opt.value === selLote.value) actualValido = true;
+            });
+            if (!actualValido) {
+                selLote.value = primeroVisible ? primeroVisible.value : '';
+            }
+        }
+    }
+
+    if (selMed) {
+        selMed.addEventListener('change', sincronizarLotesYUnidad);
+        sincronizarLotesYUnidad();
     }
 });
 </script>

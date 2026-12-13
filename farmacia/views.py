@@ -2,6 +2,7 @@
 Vistas del módulo Farmacia del Sistema CESFAM.
 Gestión de medicamentos, lotes, movimientos y alertas FEFO.
 """
+import logging
 from datetime import date, timedelta
 
 from django.contrib import messages
@@ -16,6 +17,8 @@ from .models import (
 )
 from core.utils import registrar_auditoria, registrar_auditoria_libro_controlados
 from core.decorators import rol_requerido, denegar_acceso
+
+logger = logging.getLogger(__name__)
 
 
 def _resolver_control_medicamento(request, nombre_generico, categoria=None):
@@ -44,7 +47,11 @@ def medicamento_list(request):
 
         if accion == 'editar_medicamento':
             try:
-                med = get_object_or_404(Medicamento, pk=request.POST.get('medicamento_id'))
+                med_raw = (request.POST.get('medicamento_id') or '').strip()
+                cat_raw = (request.POST.get('categoria') or '').strip()
+                if not med_raw.isdigit() or not cat_raw.isdigit():
+                    raise ValueError('Identificador de medicamento o categoría inválido.')
+                med = get_object_or_404(Medicamento, pk=int(med_raw))
                 codigo = request.POST.get('codigo', '').strip().upper()
                 nombre_generico = request.POST.get('nombre_generico', '').strip()
                 nombre_comercial = request.POST.get('nombre_comercial', '').strip()
@@ -53,7 +60,7 @@ def medicamento_list(request):
                 unidad_medida = request.POST.get('unidad_medida', med.unidad_medida).strip()
                 stock_minimo = int(request.POST.get('stock_minimo', 0) or 0)
                 stock_maximo = int(request.POST.get('stock_maximo', 0) or 0)
-                cat = get_object_or_404(CategoriaMedicamento, pk=request.POST.get('categoria'))
+                cat = get_object_or_404(CategoriaMedicamento, pk=int(cat_raw))
 
                 if not codigo or not nombre_generico or not concentracion or not forma_farmaceutica:
                     raise ValueError('Complete los campos obligatorios: Código, Nombre Genérico, Concentración y Forma Farmacéutica.')
@@ -108,13 +115,17 @@ def medicamento_list(request):
                 return redirect('farmacia:medicamento_list')
             except ValueError as ve:
                 messages.error(request, str(ve))
-            except Exception as e:
-                messages.error(request, f'Error al editar medicamento: {e}')
+            except Exception:
+                logger.exception('Error inesperado al editar medicamento en arsenal')
+                messages.error(request, 'No fue posible actualizar la ficha del medicamento. Verifique los datos e intente nuevamente.')
             return redirect('farmacia:medicamento_list')
 
         # Alta de nuevo medicamento / insumo (con opción atómica de lote inicial en 1 paso)
         try:
             with transaction.atomic():
+                cat_raw = (request.POST.get('categoria') or '').strip()
+                if not cat_raw.isdigit():
+                    raise ValueError('Debe seleccionar una categoría terapéutica válida.')
                 codigo = request.POST.get('codigo', '').strip().upper()
                 nombre_generico = request.POST.get('nombre_generico', '').strip()
                 nombre_comercial = request.POST.get('nombre_comercial', '').strip()
@@ -123,7 +134,7 @@ def medicamento_list(request):
                 unidad_medida = request.POST.get('unidad_medida', 'comp').strip()
                 stock_minimo = int(request.POST.get('stock_minimo', 0) or 0)
                 stock_maximo = int(request.POST.get('stock_maximo', 0) or 0)
-                cat = get_object_or_404(CategoriaMedicamento, pk=request.POST.get('categoria'))
+                cat = get_object_or_404(CategoriaMedicamento, pk=int(cat_raw))
 
                 if not codigo or not nombre_generico or not concentracion or not forma_farmaceutica:
                     raise ValueError('Complete los campos obligatorios: Código Interno, Nombre Genérico (DCI), Concentración y Forma Farmacéutica.')
@@ -168,17 +179,17 @@ def medicamento_list(request):
                         raise ValueError('La cantidad inicial del lote debe ser mayor a cero.')
                     if not fecha_fab_str or not fecha_venc_str:
                         raise ValueError('Debe indicar la Fecha de Fabricación y la Fecha de Vencimiento del lote inicial.')
-                    if not ubicacion_id_lote:
+                    if not ubicacion_id_lote or not ubicacion_id_lote.isdigit():
                         raise ValueError('Debe seleccionar una Ubicación (Bodega o Vitrina) para el lote inicial.')
 
-                    ubicacion = get_object_or_404(Ubicacion, pk=ubicacion_id_lote, activa=True)
+                    ubicacion = get_object_or_404(Ubicacion, pk=int(ubicacion_id_lote), activa=True)
                     fecha_fab = date.fromisoformat(fecha_fab_str)
                     fecha_venc = date.fromisoformat(fecha_venc_str)
                     hoy = date.today()
 
                     if fecha_venc <= fecha_fab:
                         raise ValueError('La fecha de vencimiento del lote inicial debe ser posterior a la fecha de fabricación.')
-                    if fecha_venc < hoy and ubicacion.tipo == Ubicacion.TipoUbicacion.VITRINA:
+                    if fecha_venc <= hoy and ubicacion.tipo == Ubicacion.TipoUbicacion.VITRINA:
                         raise ValueError(
                             f'No se puede ingresar un lote ya vencido ({fecha_venc.strftime("%d/%m/%Y")}) directamente en {ubicacion.nombre}.'
                         )
@@ -239,7 +250,7 @@ def medicamento_list(request):
                     messages.success(
                         request,
                         f'{med.nombre_generico} ({med.codigo}) registrado en el Arsenal junto con el lote FEFO '
-                        f'"{lote.numero_lote}" ({cantidad_inicial} unid. en {ubicacion.nombre}) y movimiento inicial en Kardex.'
+                        f'"{lote.numero_lote}" ({cantidad_inicial} unid. en {ubicacion.nombre}) y movimiento inicial en el Historial.'
                     )
                 else:
                     registrar_auditoria(
@@ -257,8 +268,9 @@ def medicamento_list(request):
                 return redirect('farmacia:medicamento_list')
         except ValueError as ve:
             messages.error(request, str(ve))
-        except Exception as e:
-            messages.error(request, f'Error al registrar medicamento: {e}')
+        except Exception:
+            logger.exception('Error inesperado al registrar medicamento en arsenal')
+            messages.error(request, 'No fue posible registrar el medicamento. Verifique los datos ingresados e intente nuevamente.')
 
     query = request.GET.get('q', '')
     categoria_id = request.GET.get('categoria', '')
@@ -341,23 +353,43 @@ def medicamento_detalle(request, pk):
                 messages.success(request, 'Parámetros del medicamento actualizados correctamente.')
             except ValueError as ve:
                 messages.error(request, str(ve))
-            except Exception as e:
-                messages.error(request, f'Error al editar medicamento: {e}')
+            except Exception:
+                logger.exception('Error inesperado al editar ficha de medicamento %s', medicamento.pk)
+                messages.error(request, 'No fue posible actualizar los parámetros del medicamento.')
             return redirect('farmacia:medicamento_detalle', pk=medicamento.pk)
 
         elif accion == 'ajustar_lote':
             try:
+                lote_raw = (request.POST.get('lote_id') or '').strip()
+                if not lote_raw.isdigit():
+                    raise ValueError('Identificador de lote inválido.')
                 lote = get_object_or_404(
                     Lote.objects.select_for_update().select_related('ubicacion'),
-                    pk=request.POST.get('lote_id'),
+                    pk=int(lote_raw),
                     medicamento=medicamento,
                 )
-                nueva_cant = int(request.POST.get('cantidad_actual', lote.cantidad_actual))
+                if lote.en_cuarentena or not lote.activo:
+                    raise ValueError(f'El lote {lote.numero_lote} está en cuarentena o inactivo y no admite ajustes manuales.')
+                if lote.esta_vencido:
+                    raise ValueError(f'El lote {lote.numero_lote} se encuentra vencido; debe darse de baja a cuarentena en lugar de ajustarse.')
+                try:
+                    nueva_cant = int(request.POST.get('cantidad_actual', lote.cantidad_actual))
+                except (TypeError, ValueError):
+                    raise ValueError('La nueva cantidad debe ser un número entero válido.')
+                if nueva_cant < 0:
+                    raise ValueError('La cantidad del lote no puede ser negativa.')
                 motivo = request.POST.get('motivo', 'Ajuste manual de inventario').strip() or 'Ajuste manual de inventario'
                 cant_ant = lote.cantidad_actual
-                lote.cantidad_actual = max(0, nueva_cant)
-                if request.POST.get('fecha_vencimiento'):
-                    lote.fecha_vencimiento = request.POST.get('fecha_vencimiento')
+                lote.cantidad_actual = nueva_cant
+                f_venc_raw = (request.POST.get('fecha_vencimiento') or '').strip()
+                if f_venc_raw:
+                    try:
+                        f_venc_nueva = date.fromisoformat(f_venc_raw)
+                    except ValueError:
+                        raise ValueError('La fecha de vencimiento ingresada no tiene formato válido.')
+                    if f_venc_nueva <= lote.fecha_fabricacion:
+                        raise ValueError('La fecha de vencimiento debe ser posterior a la fecha de fabricación del lote.')
+                    lote.fecha_vencimiento = f_venc_nueva
                 lote.save()
 
                 variacion = lote.cantidad_actual - cant_ant
@@ -405,8 +437,11 @@ def medicamento_detalle(request, pk):
                     valores_nuevos={'cantidad': lote.cantidad_actual, 'motivo': motivo}
                 )
                 messages.success(request, f'Lote {lote.numero_lote} ajustado a {lote.cantidad_actual} unidades.')
-            except Exception as e:
-                messages.error(request, f'Error al ajustar lote: {e}')
+            except ValueError as ve:
+                messages.error(request, str(ve))
+            except Exception:
+                logger.exception('Error inesperado al ajustar lote del medicamento %s', medicamento.pk)
+                messages.error(request, 'No fue posible ajustar el lote. Verifique los datos ingresados e intente nuevamente.')
             return redirect('farmacia:medicamento_detalle', pk=medicamento.pk)
 
     lotes_fefo = medicamento.lotes_fefo()
@@ -581,6 +616,9 @@ def lote_cuarentena(request, pk):
         request,
         f'Lote {lote.numero_lote} ({stock_retirado} unid.) retirado de {ubic_origen.nombre} y pasado a Cuarentena / Baja por Vencimiento.'
     )
+    next_url = (request.POST.get('next') or '').strip()
+    if next_url.startswith('/farmacia/'):
+        return redirect(next_url)
     return redirect('farmacia:lote_list')
 
 
@@ -735,7 +773,11 @@ def lote_crear(request):
 
     if request.method == 'POST':
         try:
-            medicamento = get_object_or_404(Medicamento, pk=request.POST.get('medicamento'))
+            med_raw = (request.POST.get('medicamento') or '').strip()
+            ubic_raw = (request.POST.get('ubicacion') or '').strip()
+            if not med_raw.isdigit() or not ubic_raw.isdigit():
+                raise ValueError('Debe seleccionar un medicamento y una ubicación válidos.')
+            medicamento = get_object_or_404(Medicamento, pk=int(med_raw), activo=True)
             if request.user.rol == 'tecnico' and medicamento.es_controlado:
                 return denegar_acceso(
                     request,
@@ -743,7 +785,7 @@ def lote_crear(request):
                     roles_autorizados=('quimico', 'admin')
                 )
 
-            ubicacion = get_object_or_404(Ubicacion, pk=request.POST.get('ubicacion'))
+            ubicacion = get_object_or_404(Ubicacion, pk=int(ubic_raw), activa=True)
             numero_lote = request.POST.get('numero_lote', '').strip()
             fecha_fab_str = request.POST.get('fecha_fabricacion', '').strip()
             fecha_venc_str = request.POST.get('fecha_vencimiento', '').strip()
@@ -763,7 +805,7 @@ def lote_crear(request):
 
             if fecha_venc <= fecha_fab:
                 raise ValueError('La fecha de vencimiento debe ser estrictamente posterior a la fecha de fabricación.')
-            if fecha_venc < hoy and ubicacion.tipo == Ubicacion.TipoUbicacion.VITRINA:
+            if fecha_venc <= hoy and ubicacion.tipo == Ubicacion.TipoUbicacion.VITRINA:
                 raise ValueError(
                     f'No se puede registrar un lote ya vencido ({fecha_venc.strftime("%d/%m/%Y")}) en {ubicacion.nombre}. '
                     f'Los productos vencidos solo pueden ingresarse en Bodega para cuarentena o verificación técnica.'
@@ -831,11 +873,15 @@ def lote_crear(request):
             )
 
             messages.success(request, f'Lote {lote.numero_lote} registrado correctamente.')
+            volver_med = (request.POST.get('volver_medicamento') or '').strip()
+            if volver_med.isdigit() and int(volver_med) == medicamento.pk:
+                return redirect('farmacia:medicamento_detalle', pk=medicamento.pk)
             return redirect('farmacia:lote_list')
         except ValueError as ve:
             messages.error(request, str(ve))
-        except Exception as e:
-            messages.error(request, f'No fue posible registrar el lote: {e}')
+        except Exception:
+            logger.exception('Error inesperado al registrar lote manual')
+            messages.error(request, 'No fue posible registrar el lote. Verifique los datos ingresados e intente nuevamente.')
 
     medicamentos = Medicamento.objects.filter(activo=True)
     if request.user.rol == 'tecnico':
@@ -852,7 +898,7 @@ def lote_crear(request):
 
 @rol_requerido(
     'admin', 'quimico', 'tecnico',
-    motivo='El Personal Clínico no está autorizado para consultar el kardex interno de movimientos de bodega.'
+    motivo='El Personal Clínico no está autorizado para consultar el historial interno de movimientos de bodega.'
 )
 def movimiento_list(request):
     """Historial de movimientos de stock."""
@@ -874,11 +920,21 @@ def traspaso(request):
     if request.method == 'POST':
         try:
             with transaction.atomic():
-                lote = Lote.objects.select_for_update().select_related('medicamento', 'ubicacion').get(
-                    pk=request.POST.get('lote')
-                )
+                lote_raw = (request.POST.get('lote') or '').strip()
+                dest_raw = (request.POST.get('destino') or '').strip()
+                if not lote_raw.isdigit() or not dest_raw.isdigit():
+                    raise ValueError('Debe seleccionar un lote de origen y una ubicación de destino válidos.')
+                try:
+                    lote = Lote.objects.select_for_update().select_related('medicamento', 'ubicacion').get(
+                        pk=int(lote_raw)
+                    )
+                except Lote.DoesNotExist:
+                    raise ValueError('El lote seleccionado no existe.')
+                try:
+                    destino = Ubicacion.objects.get(pk=int(dest_raw), activa=True)
+                except Ubicacion.DoesNotExist:
+                    raise ValueError('La ubicación de destino seleccionada no existe o está inactiva.')
                 cantidad = int(request.POST.get('cantidad', 0) or 0)
-                destino = Ubicacion.objects.get(pk=request.POST.get('destino'))
 
                 if cantidad <= 0:
                     raise ValueError('La cantidad a traspasar debe ser mayor a cero.')
@@ -980,31 +1036,97 @@ def traspaso(request):
                     valores_nuevos={'ubicacion': str(destino), 'cantidad_traspasada': cantidad}
                 )
 
-                messages.success(request, f'Se traspasaron {cantidad} unidades del lote {lote.numero_lote} hacia {destino.nombre}.')
-                return redirect('farmacia:movimiento_list')
+                request.session['ultimo_traspaso_banner'] = {
+                    'medicamento_id': lote.medicamento.pk,
+                    'medicamento_nombre': f'{lote.medicamento.nombre_generico} {lote.medicamento.concentracion}'.strip(),
+                    'numero_lote': lote.numero_lote,
+                    'cantidad': cantidad,
+                    'unidad': lote.medicamento.unidad_medida_plural,
+                    'origen': origen.nombre,
+                    'destino': destino.nombre,
+                    'origen_antes': cantidad_anterior,
+                    'origen_despues': lote.cantidad_actual,
+                    'destino_antes': saldo_dest_ant,
+                    'destino_despues': lote_destino.cantidad_actual,
+                }
+                messages.success(
+                    request,
+                    f'Se traspasaron {cantidad} {lote.medicamento.unidad_medida_plural} del lote {lote.numero_lote} hacia {destino.nombre}.'
+                )
+                next_url = (request.POST.get('next') or '').strip()
+                if next_url.startswith('/dispensacion/') or next_url.startswith('/farmacia/'):
+                    return redirect(next_url)
+                return redirect('farmacia:traspaso')
         except ValueError as ve:
             messages.error(request, str(ve))
-        except Exception as e:
-            messages.error(request, f'Error en el traspaso: {e}')
+        except Exception:
+            logger.exception('Error inesperado en traspaso interno de stock')
+            messages.error(request, 'No fue posible completar el traspaso de stock. Verifique los datos e intente nuevamente.')
 
-    lotes = Lote.objects.filter(
+    lotes_qs = Lote.objects.filter(
         activo=True, en_cuarentena=False, cantidad_actual__gt=0, fecha_vencimiento__gt=date.today()
     ).select_related('medicamento', 'ubicacion').order_by('fecha_vencimiento')
+    if request.user.rol == 'tecnico':
+        lotes_qs = lotes_qs.filter(medicamento__es_controlado=False)
+    lotes = list(lotes_qs)
     ubicaciones = Ubicacion.objects.filter(activa=True)
+
+    # Calcular stock vigente en Bodega vs Vitrina y primer lote FEFO por ubicación sin consultas N+1
+    stock_por_med = {}
+    for l_obj in lotes:
+        info = stock_por_med.setdefault(l_obj.medicamento_id, {
+            'bodega': 0,
+            'vitrina': 0,
+            'lote_bodega_id': None,
+            'lote_vitrina_id': None,
+        })
+        if l_obj.ubicacion.tipo == Ubicacion.TipoUbicacion.BODEGA:
+            info['bodega'] += l_obj.cantidad_actual
+            if info['lote_bodega_id'] is None:
+                info['lote_bodega_id'] = l_obj.pk
+        elif l_obj.ubicacion.tipo == Ubicacion.TipoUbicacion.VITRINA:
+            info['vitrina'] += l_obj.cantidad_actual
+            if info['lote_vitrina_id'] is None:
+                info['lote_vitrina_id'] = l_obj.pk
+
+    for l_obj in lotes:
+        info = stock_por_med.get(l_obj.medicamento_id, {})
+        l_obj.stock_med_bodega = info.get('bodega', 0)
+        l_obj.stock_med_vitrina = info.get('vitrina', 0)
+
+    meds_qs = Medicamento.objects.filter(activo=True).select_related('categoria').order_by('nombre_generico')
+    if request.user.rol == 'tecnico':
+        meds_qs = meds_qs.filter(es_controlado=False)
+
+    resumen_stock_meds = []
+    for med in meds_qs:
+        info = stock_por_med.get(med.pk, {})
+        s_bod = info.get('bodega', 0)
+        s_vit = info.get('vitrina', 0)
+        s_tot = s_bod + s_vit
+        resumen_stock_meds.append({
+            'medicamento': med,
+            'stock_bodega': s_bod,
+            'stock_vitrina': s_vit,
+            'stock_total': s_tot,
+            'en_quiebre': s_tot < med.stock_minimo,
+            'lote_bodega_id': info.get('lote_bodega_id'),
+            'lote_vitrina_id': info.get('lote_vitrina_id'),
+        })
 
     selected_lote_id = str(request.POST.get('lote') or request.GET.get('lote') or '').strip()
     if not selected_lote_id and request.GET.get('medicamento', '').isdigit():
-        lote_med = lotes.filter(
-            medicamento_id=int(request.GET.get('medicamento')),
-            ubicacion__tipo=Ubicacion.TipoUbicacion.BODEGA,
-            fecha_vencimiento__gt=date.today(),
-        ).first()
-        if lote_med:
-            selected_lote_id = str(lote_med.pk)
+        med_req_id = int(request.GET.get('medicamento'))
+        lote_med_id = (
+            stock_por_med.get(med_req_id, {}).get('lote_bodega_id')
+            or stock_por_med.get(med_req_id, {}).get('lote_vitrina_id')
+        )
+        if lote_med_id:
+            selected_lote_id = str(lote_med_id)
 
     selected_destino_id = str(request.POST.get('destino') or request.GET.get('destino') or '').strip()
     if not selected_destino_id and selected_lote_id.isdigit():
-        lote_pre = lotes.filter(pk=int(selected_lote_id)).first()
+        lote_pre = next((x for x in lotes if x.pk == int(selected_lote_id)), None)
         if lote_pre:
             tipo_destino = (
                 Ubicacion.TipoUbicacion.VITRINA
@@ -1015,11 +1137,19 @@ def traspaso(request):
             if dest_sug:
                 selected_destino_id = str(dest_sug.pk)
 
+    ultimo_traspaso_banner = request.session.pop('ultimo_traspaso_banner', None)
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if not (next_url.startswith('/dispensacion/') or next_url.startswith('/farmacia/')):
+        next_url = ''
+
     return render(request, 'farmacia/traspaso.html', {
         'lotes': lotes,
         'ubicaciones': ubicaciones,
+        'resumen_stock_meds': resumen_stock_meds,
         'selected_lote_id': selected_lote_id,
         'selected_destino_id': selected_destino_id,
+        'ultimo_traspaso_banner': ultimo_traspaso_banner,
+        'next_url': next_url,
     })
 
 
@@ -1096,10 +1226,19 @@ def orden_list(request):
     o incorporando nuevos medicamentos que aún no están en el catálogo) o disparar pedidos automáticos.
     """
     if request.method == 'POST':
+        incluir_nuevo = request.POST.get('incluir_nuevo_med') == 'on'
+        if incluir_nuevo and request.user.rol not in ('admin', 'quimico'):
+            return denegar_acceso(
+                request,
+                motivo='El Técnico en Farmacia solo puede solicitar medicamentos existentes en el Arsenal Oficial. Solo el Químico Farmacéutico o Administrador puede incorporar fármacos nuevos al catálogo.',
+                roles_autorizados=('quimico', 'admin')
+            )
         try:
-            tipo = request.POST.get('tipo', 'cenabast')
+            tipo = (request.POST.get('tipo') or 'cenabast').strip()
+            if tipo not in dict(OrdenAbastecimiento.TipoOrden.choices):
+                tipo = OrdenAbastecimiento.TipoOrden.CENABAST
             obs = request.POST.get('observaciones', '').strip()
-            proveedor = request.POST.get('proveedor', 'CENABAST - Central de Abastecimiento del S.N.S.S.').strip()
+            proveedor = request.POST.get('proveedor', 'CENABAST - Central de Abastecimiento del S.N.S.S.').strip() or 'CENABAST - Central de Abastecimiento del S.N.S.S.'
 
             correlativo = OrdenAbastecimiento.objects.count() + 1
             while OrdenAbastecimiento.objects.filter(numero_orden=f'OC-CENABAST-2026-{correlativo:04d}').exists():
@@ -1123,13 +1262,19 @@ def orden_list(request):
             cantidades = request.POST.getlist('cantidad_solicitada')
             cantidades_por_med = {}
             for i in range(len(med_ids)):
-                if med_ids[i]:
-                    med_pk = int(med_ids[i])
-                    cant_val = int(cantidades[i]) if i < len(cantidades) and cantidades[i] else 100
+                med_raw = (med_ids[i] or '').strip()
+                if med_raw.isdigit():
+                    med_pk = int(med_raw)
+                    try:
+                        cant_val = int(cantidades[i]) if i < len(cantidades) and cantidades[i] else 100
+                    except (TypeError, ValueError):
+                        cant_val = 0
                     if cant_val > 0:
                         cantidades_por_med[med_pk] = cantidades_por_med.get(med_pk, 0) + cant_val
             for med_pk, cant_total in cantidades_por_med.items():
-                med_obj = Medicamento.objects.get(pk=med_pk)
+                med_obj = Medicamento.objects.filter(pk=med_pk, activo=True).first()
+                if med_obj is None:
+                    continue
                 DetalleOrdenAbastecimiento.objects.create(
                     orden=orden,
                     medicamento=med_obj,
@@ -1139,15 +1284,7 @@ def orden_list(request):
                 items_agregados.append(f'{med_obj.nombre_generico} x{cant_total}')
 
             # 2) Procesar si el usuario incorporó un NUEVO medicamento que no estaba en el catálogo (Solo Admin / Q.F.)
-            incluir_nuevo = request.POST.get('incluir_nuevo_med') == 'on'
             nuevo_nombre = request.POST.get('nuevo_nombre_generico', '').strip()
-            if incluir_nuevo:
-                if request.user.rol not in ('admin', 'quimico'):
-                    return denegar_acceso(
-                        request,
-                        motivo='El Técnico en Farmacia solo puede solicitar medicamentos existentes en el Arsenal Oficial. Solo el Químico Farmacéutico o Administrador puede incorporar fármacos nuevos al catálogo.',
-                        roles_autorizados=('quimico', 'admin')
-                    )
             if incluir_nuevo and nuevo_nombre:
                 nuevo_codigo = request.POST.get('nuevo_codigo', '').strip().upper()
                 if not nuevo_codigo:
@@ -1155,8 +1292,10 @@ def orden_list(request):
                     while Medicamento.objects.filter(codigo__iexact=f'MED-NEW-{seq:03d}').exists():
                         seq += 1
                     nuevo_codigo = f'MED-NEW-{seq:03d}'
-                cat_id = request.POST.get('nuevo_categoria')
-                cat_obj = CategoriaMedicamento.objects.get(pk=cat_id) if cat_id else CategoriaMedicamento.objects.first()
+                cat_id = (request.POST.get('nuevo_categoria') or '').strip()
+                cat_obj = CategoriaMedicamento.objects.filter(pk=int(cat_id)).first() if cat_id.isdigit() else CategoriaMedicamento.objects.first()
+                if cat_obj is None:
+                    raise ValueError('Debe existir una categoría terapéutica válida para registrar un nuevo medicamento.')
                 nuevo_tipo_ctrl = request.POST.get('nuevo_tipo_control', '').strip()
                 if nuevo_tipo_ctrl in dict(Medicamento.TipoControl.choices):
                     es_ctrl = nuevo_tipo_ctrl != Medicamento.TipoControl.NINGUNO
@@ -1170,16 +1309,18 @@ def orden_list(request):
                         codigo=nuevo_codigo,
                         nombre_generico=nuevo_nombre,
                         nombre_comercial=request.POST.get('nuevo_nombre_comercial', '').strip(),
-                        concentracion=request.POST.get('nuevo_concentracion', 'S/C').strip(),
-                        forma_farmaceutica=request.POST.get('nuevo_forma_farmaceutica', 'Comprimido').strip(),
+                        concentracion=request.POST.get('nuevo_concentracion', 'S/C').strip() or 'S/C',
+                        forma_farmaceutica=request.POST.get('nuevo_forma_farmaceutica', 'Comprimido').strip() or 'Comprimido',
                         unidad_medida=request.POST.get('nuevo_unidad_medida', 'comp'),
                         categoria=cat_obj,
-                        stock_minimo=int(request.POST.get('nuevo_stock_minimo', 50) or 50),
-                        stock_maximo=int(request.POST.get('nuevo_stock_maximo', 1000) or 1000),
+                        stock_minimo=max(1, int(request.POST.get('nuevo_stock_minimo', 50) or 50)),
+                        stock_maximo=max(1, int(request.POST.get('nuevo_stock_maximo', 1000) or 1000)),
                         tipo_control=nuevo_tipo_ctrl,
                         es_controlado=es_ctrl,
                     )
                 cant_nuevo = int(request.POST.get('nuevo_cantidad_solicitada', 200) or 200)
+                if cant_nuevo <= 0:
+                    raise ValueError('La cantidad solicitada para el nuevo medicamento debe ser mayor a cero.')
                 det_exist = DetalleOrdenAbastecimiento.objects.filter(orden=orden, medicamento=nuevo_med).first()
                 if det_exist:
                     det_exist.cantidad_solicitada += cant_nuevo
@@ -1206,8 +1347,11 @@ def orden_list(request):
                 messages.success(request, f'Orden {orden.numero_orden} creada con {len(items_agregados)} ítem(s). Puede revisarla o editarla antes de visar.')
 
             return redirect('farmacia:orden_detalle', pk=orden.pk)
-        except Exception as e:
-            messages.error(request, f'Error al generar orden: {e}')
+        except ValueError as ve:
+            messages.error(request, str(ve))
+        except Exception:
+            logger.exception('Error inesperado al generar orden CENABAST manual')
+            messages.error(request, 'No fue posible generar la orden de abastecimiento. Verifique los datos e intente nuevamente.')
 
     ordenes_base = OrdenAbastecimiento.objects.all().prefetch_related('detalles', 'detalles__medicamento')
     total_todas = ordenes_base.count()
@@ -1359,8 +1503,10 @@ def orden_detalle(request, pk):
         # 1. Editar datos generales de la cabecera (solo en Borrador)
         if accion == 'editar_cabecera' and orden.estado == OrdenAbastecimiento.EstadoOrden.PENDIENTE:
             ant = {'tipo': orden.tipo, 'proveedor': orden.proveedor, 'observaciones': orden.observaciones}
-            orden.tipo = request.POST.get('tipo', orden.tipo)
-            orden.proveedor = request.POST.get('proveedor', orden.proveedor).strip()
+            nuevo_tipo = (request.POST.get('tipo') or orden.tipo).strip()
+            if nuevo_tipo in dict(OrdenAbastecimiento.TipoOrden.choices):
+                orden.tipo = nuevo_tipo
+            orden.proveedor = request.POST.get('proveedor', orden.proveedor).strip() or orden.proveedor
             orden.observaciones = request.POST.get('observaciones', orden.observaciones).strip()
             orden.save()
             registrar_auditoria(
@@ -1375,9 +1521,17 @@ def orden_detalle(request, pk):
 
         # 2. Actualizar la cantidad solicitada de un ítem específico (solo en Borrador)
         elif accion == 'actualizar_item' and orden.estado == OrdenAbastecimiento.EstadoOrden.PENDIENTE:
-            det = get_object_or_404(DetalleOrdenAbastecimiento, pk=request.POST.get('detalle_id'), orden=orden)
+            det_raw = (request.POST.get('detalle_id') or '').strip()
+            if not det_raw.isdigit():
+                messages.error(request, 'Ítem de orden inválido.')
+                return redirect('farmacia:orden_detalle', pk=orden.pk)
+            det = get_object_or_404(DetalleOrdenAbastecimiento, pk=int(det_raw), orden=orden)
             cant_ant = det.cantidad_solicitada
-            nueva_cant = int(request.POST.get('cantidad_solicitada', cant_ant))
+            try:
+                nueva_cant = int(request.POST.get('cantidad_solicitada', cant_ant))
+            except (TypeError, ValueError):
+                messages.error(request, 'La cantidad solicitada debe ser un número entero válido.')
+                return redirect('farmacia:orden_detalle', pk=orden.pk)
             if nueva_cant <= 0:
                 nombre_med = det.medicamento.nombre_generico
                 det.delete()
@@ -1397,7 +1551,11 @@ def orden_detalle(request, pk):
 
         # 3. Eliminar un ítem de la orden (solo en Borrador)
         elif accion == 'eliminar_item' and orden.estado == OrdenAbastecimiento.EstadoOrden.PENDIENTE:
-            det = get_object_or_404(DetalleOrdenAbastecimiento, pk=request.POST.get('detalle_id'), orden=orden)
+            det_raw = (request.POST.get('detalle_id') or '').strip()
+            if not det_raw.isdigit():
+                messages.error(request, 'Ítem de orden inválido.')
+                return redirect('farmacia:orden_detalle', pk=orden.pk)
+            det = get_object_or_404(DetalleOrdenAbastecimiento, pk=int(det_raw), orden=orden)
             nombre_med = det.medicamento.nombre_generico
             cant_ant = det.cantidad_solicitada
             det.delete()
@@ -1413,11 +1571,20 @@ def orden_detalle(request, pk):
 
         # 4. Agregar un medicamento existente del catálogo a la orden (solo en Borrador)
         elif accion == 'agregar_item_existente' and orden.estado == OrdenAbastecimiento.EstadoOrden.PENDIENTE:
-            med = get_object_or_404(Medicamento, pk=request.POST.get('medicamento_id'))
-            cant = int(request.POST.get('cantidad_solicitada', 100) or 100)
+            med_raw = (request.POST.get('medicamento_id') or '').strip()
+            if not med_raw.isdigit():
+                messages.error(request, 'Debe seleccionar un medicamento válido del arsenal.')
+                return redirect('farmacia:orden_detalle', pk=orden.pk)
+            med = get_object_or_404(Medicamento, pk=int(med_raw), activo=True)
+            try:
+                cant = int(request.POST.get('cantidad_solicitada', 100) or 0)
+            except (TypeError, ValueError):
+                cant = 0
+            if cant <= 0:
+                messages.error(request, 'La cantidad solicitada debe ser mayor a cero.')
+                return redirect('farmacia:orden_detalle', pk=orden.pk)
             det_existente = DetalleOrdenAbastecimiento.objects.filter(orden=orden, medicamento=med).first()
             if det_existente:
-                cant_ant = det_existente.cantidad_solicitada
                 det_existente.cantidad_solicitada += cant
                 det_existente.save()
                 messages.success(request, f'Se sumaron {cant} unidades a {med.nombre_generico} (Total: {det_existente.cantidad_solicitada}).')
@@ -1446,35 +1613,51 @@ def orden_detalle(request, pk):
                     roles_autorizados=('quimico', 'admin')
                 )
             try:
+                nombre_gen = request.POST.get('nombre_generico', '').strip()
+                if not nombre_gen:
+                    raise ValueError('Debe indicar el nombre genérico (DCI) del nuevo medicamento.')
                 codigo = request.POST.get('codigo', '').strip().upper()
                 if not codigo:
-                    codigo = f'MED-NEW-{Medicamento.objects.count() + 1:03d}'
-                nombre_gen = request.POST.get('nombre_generico', '').strip()
-                cat_obj = CategoriaMedicamento.objects.get(pk=request.POST.get('categoria'))
+                    seq = Medicamento.objects.count() + 1
+                    while Medicamento.objects.filter(codigo__iexact=f'MED-NEW-{seq:03d}').exists():
+                        seq += 1
+                    codigo = f'MED-NEW-{seq:03d}'
+                cat_raw = (request.POST.get('categoria') or '').strip()
+                if not cat_raw.isdigit():
+                    raise ValueError('Debe seleccionar una categoría terapéutica válida.')
+                cat_obj = get_object_or_404(CategoriaMedicamento, pk=int(cat_raw))
                 tipo_ctrl, es_ctrl = _resolver_control_medicamento(request, nombre_gen, cat_obj)
 
-                nuevo_med, created = Medicamento.objects.get_or_create(
-                    codigo=codigo,
-                    defaults={
-                        'nombre_generico': nombre_gen,
-                        'nombre_comercial': request.POST.get('nombre_comercial', '').strip(),
-                        'concentracion': request.POST.get('concentracion', '').strip(),
-                        'forma_farmaceutica': request.POST.get('forma_farmaceutica', 'Comprimido').strip(),
-                        'unidad_medida': request.POST.get('unidad_medida', 'comp'),
-                        'categoria': cat_obj,
-                        'stock_minimo': int(request.POST.get('stock_minimo', 50) or 50),
-                        'stock_maximo': int(request.POST.get('stock_maximo', 1000) or 1000),
-                        'tipo_control': tipo_ctrl,
-                        'es_controlado': es_ctrl,
-                    }
-                )
-                cant_sol = int(request.POST.get('cantidad_solicitada', 200) or 200)
-                DetalleOrdenAbastecimiento.objects.create(
-                    orden=orden,
-                    medicamento=nuevo_med,
-                    stock_al_solicitar=nuevo_med.stock_total,
-                    cantidad_solicitada=cant_sol,
-                )
+                cant_sol = int(request.POST.get('cantidad_solicitada', 200) or 0)
+                if cant_sol <= 0:
+                    raise ValueError('La cantidad solicitada debe ser mayor a cero.')
+
+                nuevo_med = Medicamento.objects.filter(codigo__iexact=codigo).first()
+                if nuevo_med is None:
+                    nuevo_med = Medicamento.objects.create(
+                        codigo=codigo,
+                        nombre_generico=nombre_gen,
+                        nombre_comercial=request.POST.get('nombre_comercial', '').strip(),
+                        concentracion=request.POST.get('concentracion', '').strip() or 'S/C',
+                        forma_farmaceutica=request.POST.get('forma_farmaceutica', 'Comprimido').strip() or 'Comprimido',
+                        unidad_medida=request.POST.get('unidad_medida', 'comp'),
+                        categoria=cat_obj,
+                        stock_minimo=max(1, int(request.POST.get('stock_minimo', 50) or 50)),
+                        stock_maximo=max(1, int(request.POST.get('stock_maximo', 1000) or 1000)),
+                        tipo_control=tipo_ctrl,
+                        es_controlado=es_ctrl,
+                    )
+                det_exist = DetalleOrdenAbastecimiento.objects.filter(orden=orden, medicamento=nuevo_med).first()
+                if det_exist:
+                    det_exist.cantidad_solicitada += cant_sol
+                    det_exist.save(update_fields=['cantidad_solicitada'])
+                else:
+                    DetalleOrdenAbastecimiento.objects.create(
+                        orden=orden,
+                        medicamento=nuevo_med,
+                        stock_al_solicitar=nuevo_med.stock_total,
+                        cantidad_solicitada=cant_sol,
+                    )
                 registrar_auditoria(
                     request.user,
                     'Creación de Nuevo Medicamento en Catálogo e Inclusión en Orden CENABAST',
@@ -1485,15 +1668,25 @@ def orden_detalle(request, pk):
                     request,
                     f'Nuevo medicamento "{nuevo_med.nombre_generico} ({nuevo_med.codigo})" registrado en el catálogo del CESFAM y agregado a la orden ({cant_sol} unid.).'
                 )
-            except Exception as e:
-                messages.error(request, f'Error al registrar nuevo medicamento en la orden: {e}')
+            except ValueError as ve:
+                messages.error(request, str(ve))
+            except Exception:
+                logger.exception('Error inesperado al incorporar nuevo medicamento en orden %s', orden.pk)
+                messages.error(request, 'No fue posible registrar el nuevo medicamento en la orden. Verifique los datos e intente nuevamente.')
             return redirect('farmacia:orden_detalle', pk=orden.pk)
 
-        # 6. Reabrir orden a estado Pendiente (Borrador) — limpia firma Q.F. previa para exigir nueva visación
+        # 6. Reabrir orden a estado Pendiente (Borrador) — solo Q.F./Admin si ya estaba aprobada
         elif accion == 'reabrir_edicion' and orden.estado != OrdenAbastecimiento.EstadoOrden.RECEPCIONADA:
+            if orden.estado == OrdenAbastecimiento.EstadoOrden.ENVIADA and request.user.rol not in ('admin', 'quimico'):
+                return denegar_acceso(
+                    request,
+                    motivo='Solo el Químico Farmacéutico o Administrador puede reabrir una orden que ya cuenta con visación oficial.',
+                    roles_autorizados=('quimico', 'admin')
+                )
             est_ant = orden.estado
             orden.estado = OrdenAbastecimiento.EstadoOrden.PENDIENTE
             orden.aprobador_qf = None
+            orden.firma_qf = ''
             orden.save()
             registrar_auditoria(
                 request.user,
@@ -1505,8 +1698,14 @@ def orden_detalle(request, pk):
             messages.info(request, f'Orden {orden.numero_orden} reabierta en estado Borrador. Requerirá nueva aprobación Q.F. antes de recepcionar.')
             return redirect('farmacia:orden_detalle', pk=orden.pk)
 
-        # 7. Anular orden
+        # 7. Anular orden (si ya está aprobada por Q.F., solo Q.F./Admin)
         elif accion == 'anular_orden' and orden.estado != OrdenAbastecimiento.EstadoOrden.RECEPCIONADA:
+            if orden.estado == OrdenAbastecimiento.EstadoOrden.ENVIADA and request.user.rol not in ('admin', 'quimico'):
+                return denegar_acceso(
+                    request,
+                    motivo='Solo el Químico Farmacéutico o Administrador puede anular una orden ya aprobada.',
+                    roles_autorizados=('quimico', 'admin')
+                )
             est_ant = orden.estado
             orden.estado = OrdenAbastecimiento.EstadoOrden.ANULADA
             orden.save()
@@ -1520,8 +1719,14 @@ def orden_detalle(request, pk):
             messages.warning(request, f'Orden {orden.numero_orden} fue ANULADA.')
             return redirect('farmacia:orden_detalle', pk=orden.pk)
 
-        # 8. Eliminar orden en borrador/anulada
+        # 8. Eliminar orden en borrador/anulada (si ya está aprobada por Q.F., solo Q.F./Admin)
         elif accion == 'eliminar_orden' and orden.estado != OrdenAbastecimiento.EstadoOrden.RECEPCIONADA:
+            if orden.estado == OrdenAbastecimiento.EstadoOrden.ENVIADA and request.user.rol not in ('admin', 'quimico'):
+                return denegar_acceso(
+                    request,
+                    motivo='Solo el Químico Farmacéutico o Administrador puede eliminar una orden ya aprobada.',
+                    roles_autorizados=('quimico', 'admin')
+                )
             num = orden.numero_orden
             orden.delete()
             registrar_auditoria(
@@ -1582,7 +1787,7 @@ def orden_detalle(request, pk):
             if not detalles.exists():
                 messages.error(request, 'La orden no tiene ítems para recepcionar.')
                 return redirect('farmacia:orden_detalle', pk=orden.pk)
-            guia = request.POST.get('guia_despacho', f'GD-CEN-{orden.id:04d}').strip()
+            guia = (request.POST.get('guia_despacho') or '').strip() or f'GD-CEN-{orden.id:04d}'
             bodega = Ubicacion.objects.filter(tipo=Ubicacion.TipoUbicacion.BODEGA).first()
             if not bodega:
                 bodega = Ubicacion.objects.first()
@@ -1593,12 +1798,15 @@ def orden_detalle(request, pk):
 
             # Pre-validar todos los ítems antes de escribir para garantizar atomicidad completa
             for det in detalles:
-                num_lote = request.POST.get(f'lote_{det.id}', f'CEN-2026-{orden.id:02d}{det.id:02d}').strip().upper()
+                num_lote = (request.POST.get(f'lote_{det.id}') or '').strip().upper() or f'CEN-2026-{orden.id:02d}{det.id:02d}'
                 f_venc_str = (request.POST.get(f'vencimiento_{det.id}') or (hoy + timedelta(days=365)).isoformat()).strip()
                 try:
                     f_venc = date.fromisoformat(f_venc_str)
                 except ValueError:
                     messages.error(request, f'Fecha de vencimiento inválida para {det.medicamento.nombre_generico}.')
+                    return redirect('farmacia:orden_detalle', pk=orden.pk)
+                if f_venc <= hoy:
+                    messages.error(request, f'No se puede recepcionar un lote ya vencido ({f_venc.strftime("%d/%m/%Y")}) para {det.medicamento.nombre_generico}.')
                     return redirect('farmacia:orden_detalle', pk=orden.pk)
                 try:
                     cant_rec = int(request.POST.get(f'cantidad_{det.id}', det.cantidad_solicitada) or 0)

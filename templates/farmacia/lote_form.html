@@ -26,6 +26,7 @@
         <div class="card-body">
             <form method="post" id="formRegistrarLote">
                 {% csrf_token %}
+                <input type="hidden" name="volver_medicamento" value="{{ selected_med_id }}">
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label fw-bold">Medicamento <span class="text-danger">*</span></label>
@@ -153,7 +154,7 @@
             vencInput.focus();
             return;
         }
-        if (fVenc && fVenc < hoyIso && tipoUbic === 'vitrina') {
+        if (fVenc && fVenc <= hoyIso && tipoUbic === 'vitrina') {
             ev.preventDefault();
             mostrarError('No se permite registrar un lote ya vencido en Vitrina de Dispensación Mostrador.');
             vencInput.focus();

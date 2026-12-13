@@ -91,7 +91,11 @@
                 <i class="bi bi-pencil-square me-1"></i>Editar
             </button>
             {% if pat.total_inscripciones == 0 %}
-            <form method="post" class="d-inline" onsubmit="return confirm('¿Eliminar la patología {{ pat.codigo|escapejs }} y sus canastas sin uso?');">
+            <form method="post" class="d-inline"
+                  data-confirm="¿Eliminar la patología {{ pat.codigo }} y sus canastas sin uso?"
+                  data-confirm-title="Eliminar Patología GES"
+                  data-confirm-btn="Sí, eliminar"
+                  data-confirm-variant="danger">
                 {% csrf_token %}
                 <input type="hidden" name="accion" value="eliminar_patologia">
                 <input type="hidden" name="patologia_id" value="{{ pat.pk }}">
@@ -144,7 +148,11 @@
                                     title="Editar unidades o cuotas">
                                 <i class="bi bi-pencil"></i>
                             </button>
-                            <form method="post" class="d-inline" onsubmit="return confirm('¿Retirar {{ can.medicamento.nombre_generico|escapejs }} de la canasta {{ pat.codigo|escapejs }}?');">
+                            <form method="post" class="d-inline"
+                                  data-confirm="¿Retirar {{ can.medicamento.nombre_generico }} de la canasta {{ pat.codigo }}?"
+                                  data-confirm-title="Retirar Medicamento de Canasta GES"
+                                  data-confirm-btn="Sí, retirar"
+                                  data-confirm-variant="danger">
                                 {% csrf_token %}
                                 <input type="hidden" name="accion" value="eliminar_canasta">
                                 <input type="hidden" name="canasta_id" value="{{ can.pk }}">
@@ -458,14 +466,14 @@ function abrirModalEditarPatologia(id, codigo, nombre, descripcion, activa) {
     document.getElementById('edit_pat_nombre').value = nombre;
     document.getElementById('edit_pat_desc').value = descripcion || '';
     document.getElementById('edit_pat_activa').checked = Boolean(activa);
-    new bootstrap.Modal(document.getElementById('modalEditarPatologia')).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditarPatologia')).show();
 }
 
 function abrirModalAgregarCanasta(patId, codigo, nombre) {
     document.getElementById('add_can_pat_id').value = patId;
     document.getElementById('add_can_pat_label').textContent = `[${codigo}] ${nombre}`;
     syncUnidadAgregarCanasta();
-    new bootstrap.Modal(document.getElementById('modalAgregarCanasta')).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAgregarCanasta')).show();
 }
 
 function abrirModalEditarCanasta(canId, codigo, medNombre, cant, cuotas) {
@@ -474,7 +482,7 @@ function abrirModalEditarCanasta(canId, codigo, medNombre, cant, cuotas) {
     document.getElementById('edit_can_cant').value = cant;
     document.getElementById('edit_can_cuotas').value = cuotas;
     actualizarPreview('edit_can_cant', 'edit_can_cuotas', 'previewTotalEditar');
-    new bootstrap.Modal(document.getElementById('modalEditarCanasta')).show();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditarCanasta')).show();
 }
 
 document.getElementById('add_can_med')?.addEventListener('change', syncUnidadAgregarCanasta);

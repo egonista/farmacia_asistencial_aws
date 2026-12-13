@@ -640,7 +640,10 @@ function actualizarLotesYCantidadReposicion() {
         }
         if (ayuda) {
             if (stockLote > 0 && stockLote < faltante) {
-                ayuda.innerHTML = `<span class="text-warning-emphasis fw-semibold">Faltante en carro: ${faltante} ${unidad} · Este lote solo tiene ${stockLote} ${unidad} (máx. ${maxPermitido} en esta reposición).</span>`;
+                const spanWarn = document.createElement('span');
+                spanWarn.className = 'text-warning-emphasis fw-semibold';
+                spanWarn.textContent = `Faltante en carro: ${faltante} ${unidad} · Este lote solo tiene ${stockLote} ${unidad} (máx. ${maxPermitido} en esta reposición).`;
+                ayuda.replaceChildren(spanWarn);
             } else {
                 ayuda.textContent = `Faltante en carro: ${faltante} ${unidad} · Stock en lote seleccionado: ${stockLote} ${unidad}`;
             }
@@ -700,7 +703,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             if (ayuda) {
                 if (stockLote > 0 && stockLote < faltante) {
-                    ayuda.innerHTML = `<span class="text-warning-emphasis fw-semibold">Faltante en carro: ${faltante} ${unidad} · Este lote solo tiene ${stockLote} ${unidad} (máx. ${maxPermitido} en esta reposición).</span>`;
+                    const spanWarn2 = document.createElement('span');
+                    spanWarn2.className = 'text-warning-emphasis fw-semibold';
+                    spanWarn2.textContent = `Faltante en carro: ${faltante} ${unidad} · Este lote solo tiene ${stockLote} ${unidad} (máx. ${maxPermitido} en esta reposición).`;
+                    ayuda.replaceChildren(spanWarn2);
                 } else {
                     ayuda.textContent = `Faltante en carro: ${faltante} ${unidad} · Stock en lote seleccionado: ${stockLote} ${unidad}`;
                 }
