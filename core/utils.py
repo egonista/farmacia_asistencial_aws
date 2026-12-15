@@ -3,10 +3,14 @@ Utilidades comunes del sistema CESFAM Farmacia.
 Incluye: Validación de RUT chileno, cifrado Fernet, helpers varios.
 """
 import base64
+import hashlib
+import logging
 import re
 from datetime import datetime, timezone
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -88,32 +92,92 @@ def formatear_rut(rut: str) -> str:
 # CIFRADO SIMÉTRICO (Fernet / AES) - Ley N° 21.719
 # ============================================================
 
+FERNET_TOKEN_PREFIX = 'gAAAAAB'
+
+
 def generar_clave_fernet() -> bytes:
     """Genera una nueva clave Fernet (base64)."""
     return Fernet.generate_key()
 
 
+def es_token_fernet(valor) -> bool:
+    """Indica si el valor almacenado ya corresponde a un token Fernet."""
+    return isinstance(valor, str) and valor.startswith(FERNET_TOKEN_PREFIX)
+
+
+def _obtener_clave_fernet(clave=None) -> bytes:
+    """
+    Resuelve la clave Fernet activa:
+    1) Clave explícita entregada por parámetro.
+    2) settings.FERNET_KEY desde entorno (.env en AWS).
+    3) Derivación determinista desde SECRET_KEY solo como respaldo en entornos locales/tests sin FERNET_KEY.
+    """
+    if clave is not None:
+        return clave.encode('utf-8') if isinstance(clave, str) else clave
+    from django.conf import settings
+    env_key = getattr(settings, 'FERNET_KEY', '')
+    if isinstance(env_key, bytes):
+        env_key_clean = env_key.strip()
+        if env_key_clean:
+            return env_key_clean
+    elif isinstance(env_key, str) and env_key.strip():
+        return env_key.strip().encode('utf-8')
+    secret = str(getattr(settings, 'SECRET_KEY', 'cesfam-local-fallback'))
+    digest = hashlib.sha256(f'cesfam-fernet:{secret}'.encode('utf-8')).digest()
+    return base64.urlsafe_b64encode(digest)
+
+
 def cifrar_dato(dato: str, clave: bytes = None) -> str:
     """
-    Cifra un dato sensible usando Fernet (AES-128-CBC).
+    Cifra un dato sensible usando Fernet (AES-128-CBC + HMAC-SHA256).
     Cumple con Ley N° 21.719 de protección de datos personales.
     """
-    if clave is None:
-        from django.conf import settings
-        clave = settings.FERNET_KEY.encode() if isinstance(settings.FERNET_KEY, str) else settings.FERNET_KEY
-    f = Fernet(clave)
-    return f.encrypt(dato.encode()).decode()
+    f = Fernet(_obtener_clave_fernet(clave))
+    return f.encrypt(dato.encode('utf-8')).decode('utf-8')
 
 
 def descifrar_dato(dato_cifrado: str, clave: bytes = None) -> str:
     """
     Descifra un dato protegido con Fernet.
     """
-    if clave is None:
-        from django.conf import settings
-        clave = settings.FERNET_KEY.encode() if isinstance(settings.FERNET_KEY, str) else settings.FERNET_KEY
-    f = Fernet(clave)
-    return f.decrypt(dato_cifrado.encode()).decode()
+    f = Fernet(_obtener_clave_fernet(clave))
+    return f.decrypt(dato_cifrado.encode('utf-8')).decode('utf-8')
+
+
+def cifrar_dato_seguro(valor, clave: bytes = None):
+    """
+    Cifra de forma idempotente y retrocompatible:
+    - Valores vacíos o None se retornan sin alterar.
+    - Valores que ya comienzan por 'gAAAAAB' no se vuelven a cifrar.
+    - Si la clave configurada es inválida, registra advertencia sin provocar error 500.
+    """
+    if valor is None or valor == '':
+        return valor
+    texto = str(valor)
+    if es_token_fernet(texto):
+        return texto
+    try:
+        return cifrar_dato(texto, clave=clave)
+    except Exception:
+        logger.warning('No fue posible cifrar un campo con FERNET_KEY; se conserva el valor sin interrumpir la operación.')
+        return texto
+
+
+def descifrar_dato_seguro(valor, clave: bytes = None):
+    """
+    Descifra de forma retrocompatible:
+    - Valores vacíos, None o que no comienzan por 'gAAAAAB' se retornan tal cual (texto plano legado en RDS).
+    - Si el token no puede descifrarse (clave rotada o dato legado), retorna el valor sin lanzar excepción.
+    """
+    if valor is None or valor == '':
+        return valor
+    if not isinstance(valor, str) or not es_token_fernet(valor):
+        return valor
+    try:
+        return descifrar_dato(valor, clave=clave)
+    except (InvalidToken, ValueError, TypeError):
+        logger.warning('No fue posible descifrar un token Fernet almacenado; se retorna valor sin interrumpir la lectura.')
+        return valor
 
 
 # ============================================================

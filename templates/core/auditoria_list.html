@@ -12,7 +12,7 @@
             <span id="txtAuditoriaLive">En vivo</span>
             <span id="horaAuditoriaLive" class="text-muted small d-none d-sm-inline"></span>
         </button>
-        {% if user.rol == 'admin' %}
+        {% if user.rol == 'admin' or user.rol == 'quimico' %}
         <a href="{% url 'reportes:exportar_evidencia_taller' %}" class="btn btn-soft-success">
             <i class="bi bi-file-earmark-excel-fill"></i>Descargar Evidencia del Taller (Excel)
         </a>
@@ -55,7 +55,7 @@
 <div id="liveResultsAuditoria">
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-list-columns-reverse me-2 text-danger"></i>Registro Histórico de Actividades</span>
+        <span><i class="bi bi-list-columns-reverse me-2 text-clinical-primary"></i>Registro Histórico de Actividades</span>
         <span class="badge bg-secondary">{{ registros|length }} eventos mostrados</span>
     </div>
     <div class="card-body p-0">
@@ -132,7 +132,7 @@
                                         {% for lst in reg.detalle_legible.listas %}
                                         <div class="mt-2">
                                             <div class="audit-detail-section-title">
-                                                <i class="bi bi-list-check text-danger me-1"></i>{{ lst.etiqueta }}
+                                                <i class="bi bi-list-check text-clinical-primary me-1"></i>{{ lst.etiqueta }}
                                             </div>
                                             <ul class="mb-0 ps-3 mt-1 small text-dark">
                                                 {% for elem in lst.items %}

@@ -7,6 +7,8 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
+from core.fields import EncryptedCharField
+
 
 class Receta(models.Model):
     """Receta médica emitida por un prescriptor habilitado del CESFAM."""
@@ -257,7 +259,7 @@ class TerceroAutorizado(models.Model):
     apellido_paterno = models.CharField(max_length=100, verbose_name='Apellido paterno')
     apellido_materno = models.CharField(max_length=100, blank=True, verbose_name='Apellido materno')
     parentesco = models.CharField(max_length=50, verbose_name='Parentesco con el paciente')
-    telefono = models.CharField(max_length=15, verbose_name='Teléfono de contacto')
+    telefono = EncryptedCharField(max_length=255, verbose_name='Teléfono de contacto')
 
     class Meta:
         verbose_name = 'Tercero autorizado'

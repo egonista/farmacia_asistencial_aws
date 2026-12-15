@@ -194,7 +194,7 @@
                     <!-- 2. Selección de Medicamentos ya existentes en el Catálogo (Multi-fila) -->
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <h6 class="fw-bolder mb-0 text-dark">
-                            <i class="bi bi-list-check text-danger me-2"></i>{% if user.rol == 'tecnico' %}Medicamentos a Solicitar{% else %}A. Seleccionar Medicamentos del Catálogo Actual{% endif %}
+                            <i class="bi bi-list-check text-clinical-primary me-2"></i>{% if user.rol == 'tecnico' %}Medicamentos a Solicitar{% else %}A. Seleccionar Medicamentos del Catálogo Actual{% endif %}
                         </h6>
                         <button type="button" class="btn btn-sm btn-outline-dark" onclick="agregarFilaOrden()">
                             <i class="bi bi-plus-circle me-1"></i>Agregar otra línea de medicamento
@@ -316,7 +316,7 @@
                     </div>
                     {% else %}
                     <div class="alert alert-light border small mb-0">
-                        <i class="bi bi-info-circle-fill text-danger me-1"></i>
+                        <i class="bi bi-info-circle-fill text-clinical-primary me-1"></i>
                         Como <strong>Técnico en Farmacia</strong>, puede confeccionar solicitudes con medicamentos del <strong>Arsenal Oficial del CESFAM</strong>. La aprobación oficial de la orden corresponde al <strong>Químico Farmacéutico</strong>.
                     </div>
                     {% endif %}

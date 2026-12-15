@@ -180,10 +180,10 @@
 <div class="row g-3 mb-3">
     <div class="col-12 col-md-4">
         <a href="{% url 'farmacia:lote_list' %}?alerta=30" class="text-decoration-none d-block h-100 kpi-card-link" title="Ver lotes críticos (≤ 30 días)">
-            <div class="card py-2 px-3 h-100 border-start border-danger border-4">
+            <div class="card kpi-card danger py-2 px-3 h-100">
                 <div class="d-flex justify-content-between align-items-center gap-2">
                     <div class="min-w-0">
-                        <span class="badge bg-danger mb-1">🔴 CRÍTICO (≤ 30 DÍAS)</span>
+                        <span class="badge bg-danger mb-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>CRÍTICO (≤ 30 DÍAS)</span>
                         <div class="small text-muted">Prioridad de salida inmediata FEFO</div>
                     </div>
                     <span class="fs-3 fw-bolder text-danger flex-shrink-0">{{ lotes_por_vencer_30 }}</span>
@@ -193,26 +193,26 @@
     </div>
     <div class="col-12 col-md-4">
         <a href="{% url 'farmacia:lote_list' %}?alerta=60" class="text-decoration-none d-block h-100 kpi-card-link" title="Ver lotes urgentes (31 a 60 días)">
-            <div class="card py-2 px-3 h-100 border-start border-warning border-4">
+            <div class="card kpi-card warning py-2 px-3 h-100">
                 <div class="d-flex justify-content-between align-items-center gap-2">
                     <div class="min-w-0">
-                        <span class="badge bg-warning text-dark mb-1">🟠 URGENTE (31 A 60 DÍAS)</span>
+                        <span class="badge bg-warning text-dark mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>URGENTE (31 A 60 DÍAS)</span>
                         <div class="small text-muted">Rotación programada en mostrador</div>
                     </div>
-                    <span class="fs-3 fw-bolder text-warning flex-shrink-0">{{ lotes_por_vencer_60 }}</span>
+                    <span class="fs-3 fw-bolder text-clinical-warning flex-shrink-0">{{ lotes_por_vencer_60 }}</span>
                 </div>
             </div>
         </a>
     </div>
     <div class="col-12 col-md-4">
         <a href="{% url 'farmacia:lote_list' %}?alerta=90" class="text-decoration-none d-block h-100 kpi-card-link" title="Ver lotes preventivos (61 a 90 días)">
-            <div class="card py-2 px-3 h-100 border-start border-info border-4">
+            <div class="card kpi-card info py-2 px-3 h-100">
                 <div class="d-flex justify-content-between align-items-center gap-2">
                     <div class="min-w-0">
-                        <span class="badge bg-info text-dark mb-1">🟡 PREVENTIVO (61 A 90 DÍAS)</span>
+                        <span class="badge badge-fefo-preventivo mb-1"><i class="bi bi-shield-check me-1"></i>PREVENTIVO (61 A 90 DÍAS)</span>
                         <div class="small text-muted">Vigilancia preventiva de lotes</div>
                     </div>
-                    <span class="fs-3 fw-bolder text-info flex-shrink-0">{{ lotes_por_vencer_90 }}</span>
+                    <span class="fs-3 fw-bolder text-clinical-primary flex-shrink-0">{{ lotes_por_vencer_90 }}</span>
                 </div>
             </div>
         </a>
@@ -224,7 +224,7 @@
     <div class="{% if user.rol == 'admin' or user.rol == 'quimico' %}col-12 col-xxl-6{% else %}col-12{% endif %}">
         <div class="card h-100">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span class="min-w-0"><i class="bi bi-sort-numeric-down text-danger me-2"></i>Lotes con Vencimiento más Próximo (Prioridad de Salida)</span>
+                <span class="min-w-0"><i class="bi bi-sort-numeric-down text-clinical-primary me-2"></i>Lotes con Vencimiento más Próximo (Prioridad de Salida)</span>
                 <a href="{% url 'farmacia:lote_list' %}" class="btn btn-sm btn-surface flex-shrink-0">Ver Todos</a>
             </div>
             <div class="card-body p-0">
@@ -268,7 +268,7 @@
     <div class="col-12 col-xxl-6">
         <div class="card h-100">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span class="min-w-0"><i class="bi bi-clock-history text-danger me-2"></i>Actividad Reciente en Farmacia (Supervisión)</span>
+                <span class="min-w-0"><i class="bi bi-clock-history text-clinical-primary me-2"></i>Actividad Reciente en Farmacia (Supervisión)</span>
                 <a href="{% url 'core:auditoria_list' %}" class="btn btn-sm btn-surface flex-shrink-0">Bitácora Completa</a>
             </div>
             <div class="card-body p-0">
@@ -328,7 +328,7 @@
 <!-- Fila Exclusiva Personal Clínico: Mis Consumos y Solicitudes Recientes en Carros Clínicos -->
 <div class="card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-clock-history text-danger me-2"></i>Mis Consumos y Solicitudes de Reposición en Carros Clínicos</span>
+        <span><i class="bi bi-clock-history text-clinical-primary me-2"></i>Mis Consumos y Solicitudes de Reposición en Carros Clínicos</span>
         <a href="{% url 'carros_clinicos:carro_list' %}" class="btn btn-sm btn-surface">Ver Todos los Carros</a>
     </div>
     <div class="card-body p-0">
@@ -414,7 +414,7 @@
     {% else %}
     <div class="col-12 col-xl-7 col-xxl-8">
         <div class="card p-3 h-100">
-            <h6 class="fw-bold mb-3"><i class="bi bi-graph-up text-danger me-2"></i>Curva de Dispensaciones Asistenciales (Últimos 7 Días)</h6>
+            <h6 class="fw-bold mb-3"><i class="bi bi-graph-up text-clinical-primary me-2"></i>Curva de Dispensaciones Asistenciales (Últimos 7 Días)</h6>
             <div class="dashboard-chart-wrap">
                 <canvas id="chartDispensaciones"></canvas>
             </div>
@@ -423,7 +423,7 @@
     {% endif %}
     <div class="{% if user.rol == 'clinico' %}col-12{% else %}col-12 col-xl-5 col-xxl-4{% endif %}">
         <div class="card p-3 h-100">
-            <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart-fill text-danger me-2"></i>Stock por Categoría Farmacológica</h6>
+            <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart-fill text-clinical-primary me-2"></i>Stock por Categoría Farmacológica</h6>
             <div class="dashboard-chart-wrap">
                 <canvas id="chartStock"></canvas>
             </div>

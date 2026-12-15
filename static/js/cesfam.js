@@ -369,12 +369,12 @@ function crearGraficoDispensaciones(canvasId, data) {
             datasets: [{
                 label: 'Recetas Dispensadas',
                 data: data.values,
-                borderColor: '#1a5276',
-                backgroundColor: 'rgba(26, 82, 118, 0.1)',
+                borderColor: '#005A8D',
+                backgroundColor: 'rgba(0, 90, 141, 0.12)',
                 fill: true,
                 tension: 0.4,
                 pointRadius: 4,
-                pointBackgroundColor: '#1a5276',
+                pointBackgroundColor: '#005A8D',
             }]
         },
         options: {
@@ -406,8 +406,8 @@ function crearGraficoStock(canvasId, data) {
             datasets: [{
                 data: data.values,
                 backgroundColor: [
-                    '#1a5276', '#27ae60', '#f39c12', '#c0392b',
-                    '#8e44ad', '#2980b9', '#d35400', '#16a085'
+                    '#005A8D', '#10B981', '#D97706', '#DC2626',
+                    '#7C3AED', '#0284C7', '#EA580C', '#0D9488'
                 ],
             }]
         },

@@ -5866,6 +5866,183 @@ class AuditoriaIntegralQASeguridadTests(TestCase):
             AuditoriaInmutable.objects.filter(accion='Reinicio Completo de Escenario de Simulación').exists()
         )
 
+    def test_cifrado_fernet_en_bd_retrocompatibilidad_y_comando_idempotente(self):
+        """
+        Verifica cifrado Fernet transparente en BD (Ley N° 21.719):
+        1) Al guardar Paciente (telefono, direccion), TerceroAutorizado (telefono) y Usuario (totp_secret),
+           el valor crudo en BD comienza por 'gAAAAAB' y NO almacena texto plano.
+        2) Al leer por ORM, ficha de paciente, detalle de dispensación, impresión formal y API,
+           se muestra el valor original descifrado y legible.
+        3) Registros legados en texto plano (o token con clave distinta) se leen sin lanzar error 500.
+        4) El comando `cifrar_datos_existentes` cifra los registros en texto plano y es 100% idempotente.
+        """
+        import io
+        from cryptography.fernet import Fernet
+        from django.core.management import call_command
+        from django.db import connection
+        from django.test.utils import override_settings
+        from dispensacion.models import Dispensacion, TerceroAutorizado
+
+        clave_fernet = Fernet.generate_key().decode('utf-8')
+        tel_pac = '+56 9 7777 8888'
+        dir_pac = 'Av. Vicuña Mackenna 4820, Depto 304, Macul'
+        tel_terc = '+56 9 6666 5555'
+        totp_val = 'JBSWY3DPEHPK3PXP'
+
+        with override_settings(FERNET_KEY=clave_fernet):
+            pac = Paciente.objects.create(
+                rut='13.579.246-2',
+                nombres='Valeria',
+                apellido_paterno='Mendoza',
+                apellido_materno='Rojas',
+                fecha_nacimiento=date(1988, 6, 12),
+                sexo='F',
+                telefono=tel_pac,
+                direccion=dir_pac,
+                prevision=Paciente.Prevision.FONASA_B,
+            )
+            terc = TerceroAutorizado.objects.create(
+                rut='20.123.456-5',
+                nombres='Luis',
+                apellido_paterno='Mendoza',
+                apellido_materno='Rojas',
+                parentesco='Hermano',
+                telefono=tel_terc,
+            )
+            self.qf.totp_secret = totp_val
+            self.qf.save(update_fields=['totp_secret'])
+
+            # 1. Comprobar valores crudos en BD (SQL directo, sin from_db_value)
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT telefono, direccion FROM core_paciente WHERE id = %s', [pac.pk])
+                raw_tel_pac, raw_dir_pac = cursor.fetchone()
+                cursor.execute('SELECT telefono FROM dispensacion_terceroautorizado WHERE id = %s', [terc.pk])
+                (raw_tel_terc,) = cursor.fetchone()
+                cursor.execute('SELECT totp_secret FROM core_usuario WHERE id = %s', [self.qf.pk])
+                (raw_totp,) = cursor.fetchone()
+
+            self.assertTrue(raw_tel_pac.startswith('gAAAAAB'))
+            self.assertNotEqual(raw_tel_pac, tel_pac)
+            self.assertTrue(raw_dir_pac.startswith('gAAAAAB'))
+            self.assertNotEqual(raw_dir_pac, dir_pac)
+            self.assertTrue(raw_tel_terc.startswith('gAAAAAB'))
+            self.assertNotEqual(raw_tel_terc, tel_terc)
+            self.assertTrue(raw_totp.startswith('gAAAAAB'))
+            self.assertNotEqual(raw_totp, totp_val)
+
+            # 2. Comprobar descifrado transparente en ORM, vistas web e impresión formal
+            pac_db = Paciente.objects.get(pk=pac.pk)
+            terc_db = TerceroAutorizado.objects.get(pk=terc.pk)
+            qf_db = Usuario.objects.get(pk=self.qf.pk)
+            self.assertEqual(pac_db.telefono, tel_pac)
+            self.assertEqual(pac_db.direccion, dir_pac)
+            self.assertEqual(terc_db.telefono, tel_terc)
+            self.assertEqual(qf_db.totp_secret, totp_val)
+
+            self.client.force_login(self.admin)
+            html_pac = self.client.get(reverse('core:paciente_detalle', args=[pac.pk])).content.decode('utf-8')
+            self.assertIn(tel_pac, html_pac)
+            self.assertIn(dir_pac, html_pac)
+            self.assertNotIn('gAAAAAB', html_pac)
+
+            rec = Receta.objects.create(
+                numero_receta='REC-FERNET-001',
+                paciente=pac,
+                medico=self.medico,
+                tipo=Receta.TipoReceta.SIMPLE,
+                diagnostico='Cefalea',
+                fecha_emision=date.today(),
+                fecha_vencimiento=date.today() + timedelta(days=15),
+            )
+            disp = Dispensacion.objects.create(
+                receta=rec,
+                usuario_dispensador=self.tecnico,
+                retiro_tercero=True,
+                tercero_autorizado=terc,
+                copago=0,
+            )
+            html_disp = self.client.get(reverse('dispensacion:dispensacion_detalle', args=[disp.pk])).content.decode('utf-8')
+            self.assertNotIn('gAAAAAB', html_disp)
+            html_imp = self.client.get(reverse('dispensacion:receta_imprimir', args=[rec.pk])).content.decode('utf-8')
+            self.assertNotIn('gAAAAAB', html_imp)
+
+            # 3. Retrocompatibilidad con filas legadas en texto plano en BD + comando idempotente
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    'UPDATE core_paciente SET telefono = %s, direccion = %s WHERE id = %s',
+                    ['+56911112222', 'Calle Legada 999', pac.pk],
+                )
+            pac_legado = Paciente.objects.get(pk=pac.pk)
+            self.assertEqual(pac_legado.telefono, '+56911112222')
+            self.assertEqual(pac_legado.direccion, 'Calle Legada 999')
+
+            out1 = io.StringIO()
+            call_command('cifrar_datos_existentes', stdout=out1)
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT telefono, direccion FROM core_paciente WHERE id = %s', [pac.pk])
+                raw_tel_2, raw_dir_2 = cursor.fetchone()
+            self.assertTrue(raw_tel_2.startswith('gAAAAAB'))
+            self.assertTrue(raw_dir_2.startswith('gAAAAAB'))
+            pac_cifrado = Paciente.objects.get(pk=pac.pk)
+            self.assertEqual(pac_cifrado.telefono, '+56911112222')
+            self.assertEqual(pac_cifrado.direccion, 'Calle Legada 999')
+
+            # Segunda ejecución: idempotente (0 nuevos registros cifrados)
+            out2 = io.StringIO()
+            call_command('cifrar_datos_existentes', stdout=out2)
+            self.assertIn('0 registro(s) cifrado(s)', out2.getvalue())
+
+            # 4. Token inválido/clave rotada no lanza HTTP 500
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    'UPDATE core_paciente SET telefono = %s WHERE id = %s',
+                    ['gAAAAAB_token_no_valido_simulado', pac.pk],
+                )
+            resp_safe = self.client.get(reverse('core:paciente_detalle', args=[pac.pk]))
+            self.assertEqual(resp_safe.status_code, 200)
+
+    def test_evidencia_taller_rbac_y_guia_docente_en_escenarios(self):
+        """
+        Verifica:
+        1) exportar_evidencia_taller responde HTTP 200 (Excel válido de 4 hojas) para Admin y Q.F.,
+           y HTTP 403 para Técnico y Personal Clínico.
+        2) Botón visible 'Evidencia de Taller' en Centro de Reportes (Admin y Q.F.) y en Escenarios (Admin).
+        3) Botón discreto 'Guía Docente' y modal #modalGuiaDocente con 4 pasos visibles en Escenarios (Admin).
+        """
+        import io
+        import openpyxl
+
+        url_ev = reverse('reportes:exportar_evidencia_taller')
+
+        # Admin y Q.F. -> 200 con Excel válido de 4 hojas
+        for usr in (self.admin, self.qf):
+            self.client.force_login(usr)
+            resp = self.client.get(url_ev)
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn('spreadsheetml', resp['Content-Type'])
+            wb = openpyxl.load_workbook(io.BytesIO(resp.content))
+            self.assertEqual(len(wb.sheetnames), 4)
+            self.assertIn('Resumen del Taller', wb.sheetnames)
+            # Centro de Reportes muestra el botón estandarizado a ambos perfiles
+            html_rep = self.client.get(reverse('reportes:index')).content.decode('utf-8')
+            self.assertIn(url_ev, html_rep)
+            self.assertIn('btn-soft-success', html_rep)
+
+        # Técnico y Personal Clínico -> 403
+        for usr in (self.tecnico, self.clinico):
+            self.client.force_login(usr)
+            self.assertEqual(self.client.get(url_ev).status_code, 403)
+
+        # Escenarios de Simulación: botones Evidencia de Taller y Guía Docente + modal 4 pasos (solo Admin)
+        self.client.force_login(self.admin)
+        html_esc = self.client.get(reverse('core:escenario_list')).content.decode('utf-8')
+        self.assertIn(url_ev, html_esc)
+        self.assertIn('Guía Docente', html_esc)
+        self.assertIn('id="modalGuiaDocente"', html_esc)
+        self.assertIn('Importar estudiantes de su sección', html_esc)
+        self.assertIn('sincronizan automáticamente cada 4 segundos', html_esc)
+        self.assertIn('Reiniciar el escenario en 1 clic', html_esc)
+
     def test_banners_opcionales_traspaso_dispensacion_y_correcciones_auditoria(self):
         """
         Verifica:

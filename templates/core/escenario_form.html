@@ -75,7 +75,7 @@
     <div class="card shadow-sm border-0 mb-3">
         <div class="card-header bg-white py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="fw-bold small">
-                <i class="bi bi-sliders text-danger me-1"></i>Modalidad del Taller e Incidencias / Consignas
+                <i class="bi bi-sliders text-clinical-primary me-1"></i>Modalidad del Taller e Incidencias / Consignas
             </span>
             <span class="badge bg-light text-muted border fw-normal">Personalizable por taller</span>
         </div>
@@ -248,13 +248,13 @@
                 <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
                     <div class="d-flex align-items-center gap-2">
                         <span class="fw-bold small">
-                            <i class="bi bi-people-fill text-primary me-1"></i>Pacientes de este Taller
+                            <i class="bi bi-people-fill text-clinical-primary me-1"></i>Pacientes de este Taller
                         </span>
-                        <span class="badge bg-primary" id="contadorPacientes">0</span>
+                        <span class="badge badge-clinical-primary" id="contadorPacientes">0</span>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-1">
                         <button type="button"
-                                class="btn btn-primary btn-sm py-0 px-2 fw-semibold"
+                                class="btn btn-cesfam btn-sm py-0 px-2 fw-semibold"
                                 data-bs-toggle="modal"
                                 data-bs-target="#modalNuevoPacienteInline">
                             <i class="bi bi-person-plus-fill me-1"></i>Nuevo Paciente
@@ -286,13 +286,13 @@
                 <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
                     <div class="d-flex align-items-center gap-2">
                         <span class="fw-bold small">
-                            <i class="bi bi-file-earmark-medical-fill text-danger me-1"></i>Recetas de este Taller
+                            <i class="bi bi-file-earmark-medical-fill text-clinical-primary me-1"></i>Recetas de este Taller
                         </span>
-                        <span class="badge bg-danger" id="contadorRecetas">0</span>
+                        <span class="badge badge-clinical-primary" id="contadorRecetas">0</span>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-1">
                         <button type="button"
-                                class="btn btn-danger btn-sm py-0 px-2 fw-semibold"
+                                class="btn btn-cesfam btn-sm py-0 px-2 fw-semibold"
                                 data-bs-toggle="modal"
                                 data-bs-target="#modalNuevaRecetaInline">
                             <i class="bi bi-file-earmark-plus-fill me-1"></i>Nueva Receta
@@ -353,7 +353,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-primary btn-sm fw-bold" id="btnConfirmarImportarPacientes">
+                <button type="button" class="btn btn-cesfam btn-sm fw-bold" id="btnConfirmarImportarPacientes">
                     <i class="bi bi-plus-circle me-1"></i>Agregar Seleccionados al Taller
                 </button>
             </div>
@@ -383,7 +383,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                <button type="button" class="btn btn-danger btn-sm fw-bold" id="btnConfirmarImportarRecetas">
+                <button type="button" class="btn btn-cesfam btn-sm fw-bold" id="btnConfirmarImportarRecetas">
                     <i class="bi bi-plus-circle me-1"></i>Agregar Seleccionadas al Taller
                 </button>
             </div>
@@ -397,7 +397,7 @@
 <div class="modal fade" id="modalNuevoPacienteInline" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <div class="modal-header bg-primary text-white">
+            <div class="modal-header bg-clinical-primary text-white">
                 <h5 class="modal-title"><i class="bi bi-person-plus-fill me-2"></i>Nuevo Paciente para este Taller</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
@@ -469,7 +469,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary btn-sm fw-bold" id="btnGuardarPacienteInline">
+                    <button type="submit" class="btn btn-cesfam btn-sm fw-bold" id="btnGuardarPacienteInline">
                         <i class="bi bi-check-lg me-1"></i>Crear y Agregar al Taller
                     </button>
                 </div>
@@ -484,7 +484,7 @@
 <div class="modal fade" id="modalNuevaRecetaInline" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <div class="modal-header bg-danger text-white">
+            <div class="modal-header bg-clinical-primary text-white">
                 <h5 class="modal-title"><i class="bi bi-file-earmark-plus-fill me-2"></i>Nueva Receta para este Taller</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
@@ -549,7 +549,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-danger btn-sm fw-bold" id="btnGuardarRecetaInline">
+                    <button type="submit" class="btn btn-cesfam btn-sm fw-bold" id="btnGuardarRecetaInline">
                         <i class="bi bi-check-lg me-1"></i>Crear y Agregar al Taller
                     </button>
                 </div>
@@ -720,7 +720,7 @@ document.addEventListener('DOMContentLoaded', function() {
             nRec++;
 
             const card = document.createElement('div');
-            card.className = 'border rounded p-2 d-flex justify-content-between align-items-start gap-2 ' + (rec.nueva ? 'bg-danger bg-opacity-10 border-danger-subtle' : 'bg-white');
+            card.className = 'border rounded p-2 d-flex justify-content-between align-items-start gap-2 ' + (rec.nueva ? 'bg-primary bg-opacity-10 border-primary-subtle' : 'bg-white');
 
             const info = document.createElement('div');
             info.className = 'small flex-grow-1';
@@ -951,8 +951,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('panelIncidenciasAutomaticas').classList.toggle('d-none', !esInc);
         document.querySelectorAll('.modalidad-card').forEach(function(card) {
             const r = card.querySelector('.radio-modalidad');
-            card.classList.toggle('border-danger', Boolean(r && r.checked));
-            card.classList.toggle('bg-light', Boolean(r && r.checked));
+            card.classList.toggle('modalidad-card-active', Boolean(r && r.checked));
         });
     }
     document.querySelectorAll('.radio-modalidad').forEach(function(r) {

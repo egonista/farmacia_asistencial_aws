@@ -169,8 +169,8 @@ def exportar_excel(request):
 
 
 @rol_requerido(
-    'admin',
-    motivo='La descarga de evidencia consolidada del taller está reservada al Administrador (Docente).'
+    'admin', 'quimico',
+    motivo='La descarga de evidencia consolidada del taller está reservada al Administrador (Docente) y al Químico Farmacéutico.'
 )
 def exportar_evidencia_taller(request):
     """Exporta una planilla Excel legible para docentes con la evidencia operativa del taller."""
@@ -220,8 +220,10 @@ def exportar_evidencia_taller(request):
             'carro', 'item__medicamento', 'personal_clinico'
         ).order_by('-fecha')[:300]
     )
+    from core.views import _filtrar_auditoria_para_rol
+    auditoria_qs = _filtrar_auditoria_para_rol(AuditoriaInmutable.objects.all(), request.user.rol)
     auditoria = [
-        r for r in AuditoriaInmutable.objects.all()[:400]
+        r for r in auditoria_qs[:400]
         if not r.accion.startswith(('POST /', 'GET /', 'PUT /', 'PATCH /', 'DELETE /'))
     ]
 
@@ -232,7 +234,7 @@ def exportar_evidencia_taller(request):
     resumen_filas = [
         ('Escenario Activo', escenario.nombre if escenario else 'Operación General CESFAM'),
         ('Fecha y Hora de Descarga', ahora.strftime('%d/%m/%Y %H:%M')),
-        ('Docente / Administrador', request.user.get_full_name() or request.user.username),
+        ('Responsable de Descarga', f'{request.user.get_full_name() or request.user.username} ({ROLES_ES.get(request.user.rol, request.user.rol)})'),
         ('Dispensaciones Registradas', len(dispensaciones)),
         ('Recetas Registradas en Sistema', Receta.objects.count()),
         ('Asientos en Libro de Controlados', len(controlados)),

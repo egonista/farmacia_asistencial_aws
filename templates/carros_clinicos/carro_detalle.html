@@ -35,7 +35,7 @@
             {% endif %}
         </div>
         <p class="page-subtitle">
-            <i class="bi bi-geo-alt-fill text-danger me-1"></i>{{ carro.ubicacion_fisica }} |
+            <i class="bi bi-geo-alt-fill text-clinical-primary me-1"></i>{{ carro.ubicacion_fisica }} |
             {% if carro.requiere_precinto %}
                 {% if carro.precinto_roto %}
                 Precinto anterior: {% if carro.numero_precinto %}<del class="text-muted">{{ carro.numero_precinto }}</del>{% else %}<span class="text-muted">Sin precinto</span>{% endif %}
@@ -91,7 +91,7 @@
     <!-- Tabla Dotación Estándar del Carro -->
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <h6 class="mb-0 fw-bold"><i class="bi bi-clipboard2-pulse text-danger me-2"></i>Dotación Estándar de Medicamentos e Insumos</h6>
+            <h6 class="mb-0 fw-bold"><i class="bi bi-clipboard2-pulse text-clinical-primary me-2"></i>Dotación Estándar de Medicamentos e Insumos</h6>
             <span class="small text-muted">Stock estandarizado del carro según protocolo clínico</span>
         </div>
         <div class="card-body p-0">

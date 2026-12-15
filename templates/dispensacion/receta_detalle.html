@@ -102,7 +102,7 @@
         <!-- Columna Izquierda: Antecedentes de la Prescripción -->
         <div class="col-md-4">
             <div class="card p-4">
-                <h6 class="fw-bolder text-uppercase small text-danger border-bottom pb-2 mb-3">Antecedentes de la Prescripción</h6>
+                <h6 class="fw-bolder text-uppercase small text-clinical-primary border-bottom pb-2 mb-3">Antecedentes de la Prescripción</h6>
                 <p class="mb-2"><strong>Paciente:</strong> <a href="{% url 'core:paciente_detalle' receta.paciente.pk %}" class="fw-semibold">{{ receta.paciente.nombre_completo }}</a></p>
                 <p class="mb-2"><strong>RUT:</strong> <code>{{ receta.paciente.rut }}</code></p>
                 {% if edad_paciente != None %}
@@ -126,7 +126,7 @@
 
                 {% if tercero_conocido %}
                 <div class="p-2 rounded bg-light border mb-2 small">
-                    <div class="fw-bold text-dark"><i class="bi bi-person-badge me-1 text-danger"></i>Tercero Autorizado</div>
+                    <div class="fw-bold text-dark"><i class="bi bi-person-badge me-1 text-clinical-primary"></i>Tercero Autorizado</div>
                     <div>{{ tercero_conocido.nombre_completo }} (<code>{{ tercero_conocido.rut }}</code>)</div>
                     <div class="text-muted">{{ tercero_conocido.parentesco }} · Tel: {{ tercero_conocido.telefono }}</div>
                 </div>
@@ -245,7 +245,7 @@
             <!-- Historial de Entregas de esta Receta -->
             <div class="card mt-3">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-clock-history text-danger me-2"></i>Historial de Entregas de esta Receta</span>
+                    <span><i class="bi bi-clock-history text-clinical-primary me-2"></i>Historial de Entregas de esta Receta</span>
                     <span class="badge bg-dark">{{ entregas_receta|length }} entrega(s)</span>
                 </div>
                 <div class="card-body p-0">

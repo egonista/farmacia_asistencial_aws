@@ -2,7 +2,7 @@
 <div class="firma-pad-widget" data-firma-pad {% if requerido %}data-firma-required="1"{% endif %}>
     <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
         <label class="form-label fw-bold small mb-0 text-dark">
-            <i class="bi bi-pen-fill text-danger me-1"></i>{{ titulo|default:"Firma Manuscrita del Funcionario" }}
+            <i class="bi bi-pen-fill text-clinical-primary me-1"></i>{{ titulo|default:"Firma Manuscrita del Funcionario" }}
             {% if requerido %}<span class="text-danger">*</span>{% endif %}
         </label>
         <button type="button" class="btn btn-sm btn-surface btn-compact-action" data-firma-clear title="Borrar trazo y volver a firmar">

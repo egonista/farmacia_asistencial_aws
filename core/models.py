@@ -9,6 +9,8 @@ from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
 
+from core.fields import EncryptedCharField, EncryptedTextField
+
 
 class SeccionCurso(models.Model):
     """
@@ -88,12 +90,12 @@ class Usuario(AbstractUser):
         verbose_name='Sección / Curso',
         help_text='Ej: AP-N4-C1, Sección 001D, Docencia'
     )
-    totp_secret = models.CharField(
-        max_length=64,
+    totp_secret = EncryptedCharField(
+        max_length=255,
         blank=True,
         null=True,
         verbose_name='Secreto TOTP (2FA)',
-        help_text='Clave secreta para autenticación de segundo factor'
+        help_text='Clave secreta para autenticación de segundo factor (cifrada con Fernet en BD)'
     )
     pin_seguridad = models.CharField(
         max_length=128,
@@ -176,8 +178,8 @@ class Paciente(models.Model):
         choices=[('M', 'Masculino'), ('F', 'Femenino'), ('I', 'Intersex')],
         verbose_name='Sexo'
     )
-    direccion = models.CharField(max_length=255, blank=True, verbose_name='Dirección')
-    telefono = models.CharField(max_length=15, blank=True, verbose_name='Teléfono')
+    direccion = EncryptedTextField(blank=True, verbose_name='Dirección')
+    telefono = EncryptedCharField(max_length=255, blank=True, verbose_name='Teléfono')
     email = models.EmailField(blank=True, verbose_name='Correo electrónico')
     prevision = models.CharField(
         max_length=20,

@@ -56,7 +56,7 @@
 <div class="row g-4">
     <div class="col-md-4">
         <div class="card p-4">
-            <h6 class="fw-bolder text-uppercase small text-danger border-bottom pb-2 mb-3">Datos Personales & Previsión</h6>
+            <h6 class="fw-bolder text-uppercase small text-clinical-primary border-bottom pb-2 mb-3">Datos Personales & Previsión</h6>
             <p class="mb-2"><strong>RUT:</strong> <code class="fw-bold">{{ paciente.rut }}</code></p>
             <p class="mb-2"><strong>F. Nacimiento:</strong> {{ paciente.fecha_nacimiento|date:"d/m/Y" }}</p>
             <p class="mb-2"><strong>Sexo:</strong> {{ paciente.get_sexo_display }}</p>
@@ -67,7 +67,7 @@
             <p class="mb-2"><strong>Dirección:</strong> {{ paciente.direccion|default:"—" }}</p>
             <p class="mb-3"><strong>Estado Ficha:</strong> {% if paciente.activo %}<span class="badge bg-success">Activo en padrón</span>{% else %}<span class="badge bg-secondary">Inactivo / Egresado</span>{% endif %}</p>
 
-            <h6 class="fw-bolder text-uppercase small text-primary border-top pt-3 mb-2">
+            <h6 class="fw-bolder text-uppercase small text-clinical-primary border-top pt-3 mb-2">
                 <i class="bi bi-person-check me-1"></i>Tercero Autorizado para Retiro
             </h6>
             {% if paciente.tiene_tercero_autorizado %}
@@ -82,7 +82,7 @@
     <div class="col-md-8">
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-shield-check text-danger me-2"></i>Patologías Garantizadas GES / AUGE</span>
+                <span><i class="bi bi-shield-check text-clinical-primary me-2"></i>Patologías Garantizadas GES / AUGE</span>
                 <a href="{% url 'ges:verificar_ges' paciente.pk %}" class="btn btn-sm btn-outline-primary py-0">Verificar Todas las Cuotas</a>
             </div>
             <div class="card-body">
@@ -152,7 +152,7 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><i class="bi bi-file-earmark-medical text-danger me-2"></i>Historial de Recetas Médicas del Paciente</div>
+            <div class="card-header"><i class="bi bi-file-earmark-medical text-clinical-primary me-2"></i>Historial de Recetas Médicas del Paciente</div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-cesfam mb-0">

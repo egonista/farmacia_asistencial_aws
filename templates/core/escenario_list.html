@@ -8,6 +8,14 @@
         <p class="page-subtitle">Configura talleres docentes, casos clínicos e incidencias operacionales por evaluación</p>
     </div>
     <div class="page-actions">
+        {% if user.rol == 'admin' %}
+        <button type="button" class="btn btn-surface" data-bs-toggle="modal" data-bs-target="#modalGuiaDocente">
+            <i class="bi bi-mortarboard"></i>Guía Docente
+        </button>
+        {% endif %}
+        <a href="{% url 'reportes:exportar_evidencia_taller' %}" class="btn btn-soft-success">
+            <i class="bi bi-file-earmark-excel-fill"></i>Evidencia de Taller
+        </a>
         <a href="{% url 'core:escenario_crear' %}" class="btn btn-cesfam">
             <i class="bi bi-plus-circle"></i>Nuevo Escenario
         </a>
@@ -18,7 +26,7 @@
 <ul class="nav nav-tabs mb-3">
     <li class="nav-item">
         <a class="nav-link active fw-bold text-dark" href="{% url 'core:escenario_list' %}">
-            <i class="bi bi-easel2-fill text-danger me-1"></i>Escenarios y Talleres
+            <i class="bi bi-easel2-fill text-clinical-primary me-1"></i>Escenarios y Talleres
         </a>
     </li>
     <li class="nav-item">
@@ -107,7 +115,7 @@
                         <i class="bi bi-people-fill text-primary me-1"></i>{{ esc.total_pacientes }} Paciente{{ esc.total_pacientes|pluralize:"s" }}
                     </span>
                     <span class="badge bg-light text-dark border px-2 py-1">
-                        <i class="bi bi-file-earmark-medical-fill text-danger me-1"></i>{{ esc.total_recetas }} Receta{{ esc.total_recetas|pluralize:"s" }}
+                        <i class="bi bi-file-earmark-medical-fill text-clinical-primary me-1"></i>{{ esc.total_recetas }} Receta{{ esc.total_recetas|pluralize:"s" }}
                     </span>
                     {% if esc.consignas_personalizadas %}
                     <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle px-2 py-1">
@@ -416,6 +424,89 @@
         </div>
     </div>
 </div>
+
+{% if user.rol == 'admin' %}
+<!-- Modal Discreto: Guía Rápida Docente (4 pasos para clase real) -->
+<div class="modal fade" id="modalGuiaDocente" tabindex="-1" aria-labelledby="tituloGuiaDocente" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title" id="tituloGuiaDocente">
+                    <i class="bi bi-mortarboard-fill me-2" style="color: #7DD3FC;"></i>Guía Rápida Docente — Uso en Clase de Taller
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">
+                    Flujo recomendado en 4 pasos para conducir una sesión práctica o evaluación con estudiantes de <strong>Técnico en Farmacia</strong>:
+                </p>
+
+                <div class="d-flex flex-column gap-3">
+                    <!-- Paso 1 -->
+                    <div class="border rounded p-3 d-flex align-items-start gap-3">
+                        <span class="badge badge-clinical-primary rounded-pill fs-6 px-3 py-2 flex-shrink-0">1</span>
+                        <div class="flex-grow-1">
+                            <div class="fw-bold text-dark mb-1">Importar estudiantes de su sección (Excel / CSV)</div>
+                            <p class="small text-muted mb-2">
+                                Ingrese a <strong>Gestión de Usuarios</strong>, descargue la plantilla oficial y cargue la nómina del curso. El sistema valida cada RUT chileno (Módulo 11) de forma atómica, agrupa por sección y asigna como contraseña inicial el RUT sin puntos ni guion.
+                            </p>
+                            <a href="{% url 'core:usuario_list' %}" class="btn btn-sm btn-surface">
+                                <i class="bi bi-people-fill me-1"></i>Ir a Gestión de Usuarios
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Paso 2 -->
+                    <div class="border rounded p-3 d-flex align-items-start gap-3">
+                        <span class="badge badge-clinical-primary rounded-pill fs-6 px-3 py-2 flex-shrink-0">2</span>
+                        <div class="flex-grow-1">
+                            <div class="fw-bold text-dark mb-1">Activar o crear un Escenario de Simulación</div>
+                            <p class="small text-muted mb-0">
+                                Active un taller preconfigurado (como <em>Demo Integral — Evaluación Total CESFAM</em>) o cree uno nuevo con sus pacientes, recetas, consignas e incidencias (quiebre de stock, alerta FEFO y Carro de Paro). Todas las sesiones abiertas de los estudiantes se <strong>sincronizan automáticamente cada 4 segundos</strong> sin necesidad de recargar.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Paso 3 -->
+                    <div class="border rounded p-3 d-flex align-items-start gap-3">
+                        <span class="badge badge-clinical-primary rounded-pill fs-6 px-3 py-2 flex-shrink-0">3</span>
+                        <div class="flex-grow-1">
+                            <div class="fw-bold text-dark mb-1">Supervisar en vivo y descargar Evidencia de Taller</div>
+                            <p class="small text-muted mb-2">
+                                Monitoree en tiempo real las dispensaciones, bloqueos RBAC, folios de controlados y reposiciones desde <strong>Dashboard</strong> y <strong>Auditoría</strong>. Al terminar la evaluación, descargue en 1 clic la planilla Excel con las 4 hojas consolidadas para calificar.
+                            </p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <a href="{% url 'core:auditoria_list' %}" class="btn btn-sm btn-surface">
+                                    <i class="bi bi-shield-check me-1"></i>Ver Auditoría en Vivo
+                                </a>
+                                <a href="{% url 'reportes:exportar_evidencia_taller' %}" class="btn btn-sm btn-soft-success">
+                                    <i class="bi bi-file-earmark-excel-fill me-1"></i>Descargar Evidencia de Taller
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Paso 4 -->
+                    <div class="border rounded p-3 d-flex align-items-start gap-3">
+                        <span class="badge badge-clinical-primary rounded-pill fs-6 px-3 py-2 flex-shrink-0">4</span>
+                        <div class="flex-grow-1">
+                            <div class="fw-bold text-dark mb-1">Reiniciar el escenario en 1 clic para el siguiente curso</div>
+                            <p class="small text-muted mb-0">
+                                Use el botón <strong>Reiniciar Escenario</strong> para devolver recetas a Pendiente, revertir entregas/stock del escenario, reactivar las alertas en la campana y restaurar incidencias al estado inicial. Las cuentas de estudiantes, contraseñas y otros escenarios permanecen intactos.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-cesfam btn-sm fw-semibold" data-bs-dismiss="modal">
+                    <i class="bi bi-check-lg me-1"></i>Entendido
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}

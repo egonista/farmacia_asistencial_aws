@@ -233,7 +233,7 @@
     <div class="row g-3 mb-4">
         <div class="col-md-6">
             <div class="p-3 rounded border bg-light h-100 small">
-                <h6 class="fw-bolder text-uppercase small text-danger mb-2">Datos del Establecimiento Solicitante</h6>
+                <h6 class="fw-bolder text-uppercase small text-clinical-primary mb-2">Datos del Establecimiento Solicitante</h6>
                 <div class="mb-1"><strong>Establecimiento:</strong> Farmacia Central CESFAM (Red APS)</div>
                 <div class="mb-1"><strong>Destino Físico:</strong> Bodega Central de Farmacia</div>
                 <div class="mb-1"><strong>Confeccionado por:</strong> {{ orden.solicitante.get_full_name }} ({{ orden.solicitante.get_rol_display }})</div>
@@ -249,7 +249,7 @@
         </div>
         <div class="col-md-6">
             <div class="p-3 rounded border bg-light h-100 small">
-                <h6 class="fw-bolder text-uppercase small text-danger mb-2">Datos del Organismo Abastecedor</h6>
+                <h6 class="fw-bolder text-uppercase small text-clinical-primary mb-2">Datos del Organismo Abastecedor</h6>
                 <div class="mb-1"><strong>Proveedor / Central:</strong> {{ orden.proveedor }}</div>
                 <div class="mb-1"><strong>Modalidad:</strong> {{ orden.get_tipo_display }}</div>
                 <div class="mb-1"><strong>Origen del Pedido:</strong> {% if orden.generada_automaticamente %}Propuesta Automática por Quiebre{% else %}Solicitud Manual de Farmacia{% endif %}</div>
@@ -394,7 +394,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header bg-dark text-white">
-                <h5 class="modal-title"><i class="bi bi-pen-fill text-danger me-2"></i>Firma Técnica Q.F. — Orden {{ orden.numero_orden }}</h5>
+                <h5 class="modal-title"><i class="bi bi-pen-fill text-clinical-primary me-2"></i>Firma Técnica Q.F. — Orden {{ orden.numero_orden }}</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form method="post">

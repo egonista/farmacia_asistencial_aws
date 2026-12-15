@@ -152,7 +152,7 @@
         <!-- Firma del Funcionario (la firma de conformidad del paciente aparece en el comprobante final) -->
         <div class="card mb-3">
             <div class="card-header">
-                <i class="bi bi-pen-fill text-danger me-2"></i>Firma de Responsabilidad del Funcionario
+                <i class="bi bi-pen-fill text-clinical-primary me-2"></i>Firma de Responsabilidad del Funcionario
             </div>
             <div class="card-body">
                 {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Funcionario que Entrega" firmante=user.get_full_name|default:user.username requerido=True altura="130" %}

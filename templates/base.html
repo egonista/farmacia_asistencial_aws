@@ -15,7 +15,7 @@
     <!-- Google Fonts (Inter + Dancing Script para firmas cursivas) -->
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <!-- CSS Institucional INACAP + CESFAM -->
-    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261213sim2">
+    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261214clin3">
     <script>
     (function() {
         try {
@@ -86,7 +86,7 @@
                 <!-- Selector 1-Clic de Simulación -->
                 <div class="role-switcher-box d-none d-lg-inline-flex flex-shrink-0">
                     <span class="px-2 text-dark fw-bold text-nowrap d-none d-xl-inline" style="font-size: 0.74rem;">
-                        <i class="bi bi-person-gear text-danger me-1"></i>Rol:
+                        <i class="bi bi-person-gear text-clinical-primary me-1"></i>Rol:
                     </span>
                     <a href="{% url 'core:simular_rol' 'admin' %}"
                        class="role-switcher-btn {% if user.rol == 'admin' %}active-dark{% endif %}">
@@ -192,7 +192,7 @@
                          hidden>
                         <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
                             <span class="fw-bold small text-dark">
-                                <i class="bi bi-universal-access text-danger me-1" aria-hidden="true"></i>Accesibilidad
+                                <i class="bi bi-universal-access text-clinical-primary me-1" aria-hidden="true"></i>Accesibilidad
                             </span>
                             <button type="button" class="btn-close" style="font-size: 0.65rem;" id="a11yCloseBtn" aria-label="Cerrar menú de accesibilidad"></button>
                         </div>
@@ -310,7 +310,7 @@
                     {% if mostrar_cambio_rapido %}
                     <div class="p-2 rounded-3" style="background-color: rgba(24, 24, 27, 0.95); border: 1px solid var(--inacap-zinc-800);">
                         <div class="text-uppercase fw-bold mb-2" style="font-size: 0.68rem; color: #A1A1AA; letter-spacing: 0.04em;">
-                            <i class="bi bi-person-gear text-danger me-1"></i>Cambiar Rol (Simulación)
+                            <i class="bi bi-person-gear text-clinical-primary me-1"></i>Cambiar Rol (Simulación)
                         </div>
                         <div class="d-grid gap-1" style="grid-template-columns: repeat(2, 1fr);">
                             <a href="{% url 'core:simular_rol' 'admin' %}"
@@ -506,7 +506,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <!-- JS personalizado -->
-    <script src="{% static 'js/cesfam.js' %}?v=20261213qa1"></script>
+    <script src="{% static 'js/cesfam.js' %}?v=20261214clin3"></script>
     {% if user.is_authenticated %}
     <!-- Notificaciones en tiempo real de cambio de escenario docente -->
     <div id="simulacionLiveContainer"
@@ -550,11 +550,11 @@
         function mostrarBannerManual(nombre) {
             container.innerHTML = '';
             const banner = document.createElement('div');
-            banner.className = 'alert alert-warning shadow-lg border-start border-4 border-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0 py-2 px-3';
+            banner.className = 'alert alert-info shadow-lg border-start border-4 border-primary d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0 py-2 px-3';
             banner.setAttribute('role', 'alert');
-            banner.innerHTML = '<div class="small"><i class="bi bi-exclamation-circle-fill text-danger me-1"></i>' +
+            banner.innerHTML = '<div class="small"><i class="bi bi-broadcast text-clinical-primary me-1"></i>' +
                 '<strong>Hay una actualización del docente</strong> (<span class="sim-nombre"></span>)</div>' +
-                '<button type="button" class="btn btn-sm btn-danger fw-semibold py-0 px-2" id="btnSimActualizarAhora">Actualizar ahora</button>';
+                '<button type="button" class="btn btn-sm btn-cesfam fw-semibold py-1 px-2" id="btnSimActualizarAhora">Actualizar ahora</button>';
             banner.querySelector('.sim-nombre').textContent = nombre || 'Escenario actualizado';
             container.appendChild(banner);
             const btn = document.getElementById('btnSimActualizarAhora');
