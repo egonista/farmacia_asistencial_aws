@@ -1141,10 +1141,29 @@
         };
 
         let accionPendiente = null;
+        let confirmSeq = 0;
+
+        function enviarFormularioConfirmado(form, submitter) {
+            if (!form) return;
+            if (submitter && submitter.name) {
+                let aux = form.querySelector('input[data-confirm-submitter="1"]');
+                if (!aux) {
+                    aux = document.createElement('input');
+                    aux.type = 'hidden';
+                    aux.setAttribute('data-confirm-submitter', '1');
+                    form.appendChild(aux);
+                }
+                aux.name = submitter.name;
+                aux.value = submitter.value || '';
+            }
+            HTMLFormElement.prototype.submit.call(form);
+        }
 
         window.abrirConfirmacion = function(opciones) {
             const opts = opciones || {};
             const cfg = VARIANTES[opts.variante] || VARIANTES.danger;
+            confirmSeq += 1;
+            const miSeq = confirmSeq;
             tituloEl.textContent = opts.titulo || 'Confirmar acción';
             mensajeEl.textContent = opts.mensaje || '¿Deseas continuar con esta operación?';
             btnOk.textContent = opts.textoConfirmar || 'Confirmar';
@@ -1152,22 +1171,28 @@
             iconoEl.className = cfg.icon;
             iconoWrap.style.backgroundColor = cfg.bg;
             iconoWrap.style.color = cfg.color;
-            accionPendiente = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
+            accionPendiente = typeof opts.onConfirm === 'function' ? { fn: opts.onConfirm, seq: miSeq } : null;
 
             const instancia = bootstrap.Modal.getOrCreateInstance(modalEl);
             instancia.show();
         };
 
         btnOk.addEventListener('click', function() {
-            const cb = accionPendiente;
+            const item = accionPendiente;
             accionPendiente = null;
-            const instancia = bootstrap.Modal.getOrCreateInstance(modalEl);
-            instancia.hide();
-            if (cb) cb();
+            try {
+                const instancia = bootstrap.Modal.getOrCreateInstance(modalEl);
+                instancia.hide();
+            } catch (e) {}
+            if (item && typeof item.fn === 'function') {
+                item.fn();
+            }
         });
 
         modalEl.addEventListener('hidden.bs.modal', function() {
-            accionPendiente = null;
+            if (!modalEl.classList.contains('show')) {
+                accionPendiente = null;
+            }
         });
 
         // Soporte declarativo global para <form data-confirm="..."> (sobrevive al filtrado en vivo)
@@ -1186,12 +1211,7 @@
                 textoConfirmar: form.dataset.confirmBtn || 'Confirmar',
                 variante: form.dataset.confirmVariant || 'danger',
                 onConfirm: function() {
-                    form.dataset.confirmado = '1';
-                    if (submitter && typeof form.requestSubmit === 'function') {
-                        form.requestSubmit(submitter);
-                    } else {
-                        form.submit();
-                    }
+                    enviarFormularioConfirmado(form, submitter);
                 }
             });
         });
@@ -1214,12 +1234,7 @@
                     if (el.tagName === 'A' && el.href) {
                         window.location.href = el.href;
                     } else if (el.form) {
-                        el.dataset.confirmado = '1';
-                        if (typeof el.form.requestSubmit === 'function') {
-                            el.form.requestSubmit(el);
-                        } else {
-                            el.form.submit();
-                        }
+                        enviarFormularioConfirmado(el.form, el);
                     } else {
                         el.dataset.confirmado = '1';
                         el.click();
