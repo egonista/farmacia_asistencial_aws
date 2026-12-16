@@ -17,7 +17,7 @@ from core.models import (
 )
 from core.utils import formatear_rut, registrar_auditoria
 from farmacia.models import (
-    CategoriaMedicamento, Medicamento, Ubicacion, Lote, MovimientoStock
+    CategoriaMedicamento, Medicamento, Ubicacion, Lote, MovimientoStock, OrdenAbastecimiento
 )
 from dispensacion.models import (
     Receta, DetalleReceta, TerceroAutorizado, Dispensacion, DetalleDispensacion
@@ -39,10 +39,16 @@ class Command(BaseCommand):
             action='store_true',
             help='No sobrescribe contraseñas ni PINs de cuentas ya existentes en la base de datos.',
         )
+        parser.add_argument(
+            '--limpiar-defensa',
+            action='store_true',
+            help='Limpia borradores de prueba CENABAST, deja el Carro de Paro sellado y activa el escenario de Defensa 8 Minutos.',
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):
         preservar_usuarios = bool(options.get('preservar_usuarios'))
+        limpiar_defensa = bool(options.get('limpiar_defensa'))
         self.stdout.write(self.style.NOTICE("=== Iniciando Seed CESFAM Farmacia ==="))
 
         hoy = date.today()
@@ -270,6 +276,85 @@ class Command(BaseCommand):
                 'prevision': Paciente.Prevision.PRAIS,
                 'cronico': True,
             },
+            # 6 Pacientes Crónicos GES adicionales (APS Temuco / La Araucanía)
+            {
+                'rut': '14.218.390-0',
+                'nombres': 'Marcela Andrea',
+                'apellido_paterno': 'Gutiérrez',
+                'apellido_materno': 'Palma',
+                'fecha_nacimiento': date(1981, 3, 19),
+                'sexo': 'F',
+                'direccion': 'Av. Alemania 1420, Temuco',
+                'telefono': '+56982341101',
+                'email': 'marcela.gutierrez@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_B,
+                'cronico': True,
+            },
+            {
+                'rut': '10.892.451-9',
+                'nombres': 'Roberto Esteban',
+                'apellido_paterno': 'Lagos',
+                'apellido_materno': 'Venegas',
+                'fecha_nacimiento': date(1967, 8, 5),
+                'sexo': 'M',
+                'direccion': 'Calle Manuel Montt 615, Temuco',
+                'telefono': '+56982341102',
+                'email': 'roberto.lagos@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_A,
+                'cronico': True,
+            },
+            {
+                'rut': '16.745.218-3',
+                'nombres': 'Camila Fernanda',
+                'apellido_paterno': 'Rojas',
+                'apellido_materno': 'Sandoval',
+                'fecha_nacimiento': date(1988, 10, 27),
+                'sexo': 'F',
+                'direccion': 'Av. Pablo Neruda 2180, Temuco',
+                'telefono': '+56982341103',
+                'email': 'camila.rojas@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_C,
+                'cronico': True,
+            },
+            {
+                'rut': '11.938.472-9',
+                'nombres': 'Jorge Hernán',
+                'apellido_paterno': 'Alarcón',
+                'apellido_materno': 'Muñoz',
+                'fecha_nacimiento': date(1961, 1, 14),
+                'sexo': 'M',
+                'direccion': 'Calle Claro Solar 940, Temuco',
+                'telefono': '+56982341104',
+                'email': 'jorge.alarcon@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_A,
+                'cronico': True,
+            },
+            {
+                'rut': '8.432.195-8',
+                'nombres': 'Elena del Carmen',
+                'apellido_paterno': 'Paredes',
+                'apellido_materno': 'Soto',
+                'fecha_nacimiento': date(1950, 7, 3),
+                'sexo': 'F',
+                'direccion': 'Pasaje Los Copihues 318, Padre Las Casas',
+                'telefono': '+56982341105',
+                'email': 'elena.paredes@correo.cl',
+                'prevision': Paciente.Prevision.PRAIS,
+                'cronico': True,
+            },
+            {
+                'rut': '13.209.874-3',
+                'nombres': 'Claudio Alejandro',
+                'apellido_paterno': 'Vergara',
+                'apellido_materno': 'Díaz',
+                'fecha_nacimiento': date(1976, 12, 9),
+                'sexo': 'M',
+                'direccion': 'Av. Pedro de Valdivia 1750, Temuco',
+                'telefono': '+56982341106',
+                'email': 'claudio.vergara@correo.cl',
+                'prevision': Paciente.Prevision.FONASA_B,
+                'cronico': True,
+            },
         ]
         pacientes_creados = []
         for p_data in pacientes_data:
@@ -334,6 +419,18 @@ class Command(BaseCommand):
         cat_insumos, _ = CategoriaMedicamento.objects.get_or_create(
             nombre='Insumos Clínicos',
             defaults={'descripcion': 'Soluciones parenterales estériles y material clínico descartable APS', 'es_controlado': False}
+        )
+        cat_atb, _ = CategoriaMedicamento.objects.get_or_create(
+            nombre='Antibióticos y Antimicrobianos',
+            defaults={'descripcion': 'Tratamiento de infecciones bacterianas ambulatorias en APS', 'es_controlado': False}
+        )
+        cat_gast, _ = CategoriaMedicamento.objects.get_or_create(
+            nombre='Gastrointestinal',
+            defaults={'descripcion': 'Inhibidores de bomba de protones y protección gástrica APS', 'es_controlado': False}
+        )
+        cat_smental, _ = CategoriaMedicamento.objects.get_or_create(
+            nombre='Salud Mental (GES Depresión)',
+            defaults={'descripcion': 'Antidepresivos y tratamientos GES de salud mental ambulatoria', 'es_controlado': False}
         )
 
         # Medicamento 1: Losartán (Demostración FEFO con 4 lotes)
@@ -509,6 +606,55 @@ class Command(BaseCommand):
                 'es_controlado': False,
             }
         )
+
+        # Ampliación realista del Arsenal Farmacológico APS/CESFAM Chile (+20 fármacos -> 31 totales)
+        arsenal_ampliado_spec = [
+            # Cardiovascular (GES-01 / Prevención CV / Urgencia)
+            ('MED-CARD-002', 'Enalapril Maleato', 'Enalapril Genérico CENABAST', '10 mg', 'Comprimido', Medicamento.UnidadMedida.COMPRIMIDO, cat_cardio, 120, 1800, False, Medicamento.TipoControl.NINGUNO, 360, 150, 290, 95),
+            ('MED-CARD-003', 'Amlodipino Besilato', 'Norvasc / Genérico CENABAST', '5 mg', 'Comprimido', Medicamento.UnidadMedida.COMPRIMIDO, cat_cardio, 100, 1500, False, Medicamento.TipoControl.NINGUNO, 300, 120, 320, 110),
+            ('MED-CARD-004', 'Atorvastatina Cálcica', 'Lipitor / Genérico CENABAST', '20 mg', 'Comprimido recubierto', Medicamento.UnidadMedida.COMPRIMIDO, cat_cardio, 120, 1800, False, Medicamento.TipoControl.NINGUNO, 360, 150, 340, 120),
+            ('MED-CARD-005', 'Ácido Acetilsalicílico (AAS)', 'Cardioaspirina / CENABAST', '100 mg', 'Comprimido', Medicamento.UnidadMedida.COMPRIMIDO, cat_cardio, 120, 1800, False, Medicamento.TipoControl.NINGUNO, 400, 180, 365, 135),
+            ('MED-CARD-006', 'Furosemida', 'Lasix / Ampolla CENABAST', '20 mg/2ml', 'Ampolla inyectable', Medicamento.UnidadMedida.AMPOLLA, cat_urg, 20, 250, False, Medicamento.TipoControl.NINGUNO, 60, 25, 310, 105),
+            # Metabolismo y Endocrinología (GES-02 / GES-76 / Carro de Paro)
+            ('MED-MET-002', 'Glibenclamida', 'Euglucon / Genérico CENABAST', '5 mg', 'Comprimido', Medicamento.UnidadMedida.COMPRIMIDO, cat_metab, 100, 1500, False, Medicamento.TipoControl.NINGUNO, 300, 120, 300, 90),
+            ('MED-MET-003', 'Levotiroxina Sódica', 'Eutirox / Genérico CENABAST', '50 mcg', 'Comprimido', Medicamento.UnidadMedida.COMPRIMIDO, cat_metab, 120, 1600, False, Medicamento.TipoControl.NINGUNO, 360, 150, 330, 115),
+            ('MED-MET-004', 'Glucosa Hipertónica 30%', 'Glucosa 30% Ampolla 20 ml / CENABAST', '30% (20 ml)', 'Ampolla inyectable', Medicamento.UnidadMedida.AMPOLLA, cat_urg, 15, 200, False, Medicamento.TipoControl.NINGUNO, 50, 20, 350, 125),
+            # Respiratorio (GES-61 Asma / GES-38 EPOC)
+            ('MED-RESP-002', 'Budesonida', 'Budesonida Inhalador CENABAST', '200 mcg/dosis', 'Inhalador presurizado (200 dosis)', Medicamento.UnidadMedida.INHALADOR, cat_resp, 20, 250, False, Medicamento.TipoControl.NINGUNO, 60, 25, 280, 88),
+            ('MED-RESP-003', 'Bromuro de Ipratropio', 'Atrovent / Inhalador CENABAST', '20 mcg/dosis', 'Inhalador presurizado (200 dosis)', Medicamento.UnidadMedida.INHALADOR, cat_resp, 20, 250, False, Medicamento.TipoControl.NINGUNO, 55, 20, 295, 100),
+            # Analgésicos, Antiinflamatorios y Gastrointestinal (GES-41 / GES-08)
+            ('MED-ANAL-002', 'Ibuprofeno', 'Ibuprofeno Genérico CENABAST', '400 mg', 'Comprimido recubierto', Medicamento.UnidadMedida.COMPRIMIDO, cat_analg, 150, 2200, False, Medicamento.TipoControl.NINGUNO, 450, 180, 315, 105),
+            ('MED-ANAL-003', 'Tramadol Clorhidrato', 'Tramal / Genérico CENABAST', '50 mg', 'Cápsula', Medicamento.UnidadMedida.CAPSULA, cat_analg, 60, 900, False, Medicamento.TipoControl.NINGUNO, 200, 90, 275, 95),
+            ('MED-GAST-001', 'Omeprazol', 'Omeprazol Genérico CENABAST', '20 mg', 'Cápsula gastrorresistente', Medicamento.UnidadMedida.CAPSULA, cat_gast, 150, 2200, False, Medicamento.TipoControl.NINGUNO, 420, 180, 345, 130),
+            # Antibióticos / Antimicrobianos APS
+            ('MED-ATB-001', 'Amoxicilina Trihidrato', 'Amoval / Genérico CENABAST', '500 mg', 'Cápsula', Medicamento.UnidadMedida.CAPSULA, cat_atb, 120, 1800, False, Medicamento.TipoControl.NINGUNO, 360, 150, 260, 75),
+            ('MED-ATB-002', 'Azitromicina Dihidrato', 'Zithromax / Genérico CENABAST', '500 mg', 'Comprimido recubierto', Medicamento.UnidadMedida.COMPRIMIDO, cat_atb, 60, 900, False, Medicamento.TipoControl.NINGUNO, 180, 72, 290, 100),
+            # Salud Mental (GES-34) y Psicotrópico Urgencia (D.S. 405)
+            ('MED-SM-001', 'Sertralina Clorhidrato', 'Altruline / Genérico CENABAST', '50 mg', 'Comprimido recubierto', Medicamento.UnidadMedida.COMPRIMIDO, cat_smental, 100, 1400, False, Medicamento.TipoControl.NINGUNO, 300, 120, 325, 110),
+            ('MED-CTRL-003', 'Diazepam', 'Valium / Ampolla ISP CENABAST', '10 mg/2ml', 'Ampolla inyectable', Medicamento.UnidadMedida.AMPOLLA, cat_ctrl, 15, 180, True, Medicamento.TipoControl.PSICOTROPICO, 40, 20, 310, 105),
+            # Emergencia y Carro de Paro (Protocolo Reanimación Adulto MINSAL)
+            ('MED-URG-004', 'Lidocaína Clorhidrato 2%', 'Lidocaína 2% Sin Epinefrina / CENABAST', '100 mg/5ml', 'Ampolla inyectable', Medicamento.UnidadMedida.AMPOLLA, cat_urg, 15, 200, False, Medicamento.TipoControl.NINGUNO, 50, 20, 335, 120),
+            ('MED-URG-005', 'Hidrocortisona Succinato Sódico', 'Solu-Cortef / CENABAST', '100 mg', 'Frasco ampolla liofilizado', Medicamento.UnidadMedida.FRASCO, cat_urg, 15, 200, False, Medicamento.TipoControl.NINGUNO, 50, 20, 320, 110),
+            ('MED-URG-006', 'Clorfenamina Maleato', 'Clorfenamina Ampolla / CENABAST', '10 mg/ml', 'Ampolla inyectable', Medicamento.UnidadMedida.AMPOLLA, cat_urg, 15, 200, False, Medicamento.TipoControl.NINGUNO, 50, 20, 305, 95),
+        ]
+        meds_ampliados = {}
+        for (cod, nom, com, conc, forma, unid, cat_obj, smin, smax, es_ctrl, tctrl, _, _, _, _) in arsenal_ampliado_spec:
+            m_obj, _ = Medicamento.objects.get_or_create(
+                codigo=cod,
+                defaults={
+                    'nombre_generico': nom,
+                    'nombre_comercial': com,
+                    'concentracion': conc,
+                    'forma_farmaceutica': forma,
+                    'unidad_medida': unid,
+                    'categoria': cat_obj,
+                    'stock_minimo': smin,
+                    'stock_maximo': smax,
+                    'es_controlado': es_ctrl,
+                    'tipo_control': tctrl,
+                },
+            )
+            meds_ampliados[cod] = m_obj
 
         # ----------------------------------------------------
         # 6. LOTES Y ALGORITMO FEFO (Multi-Lote)
@@ -798,6 +944,37 @@ class Command(BaseCommand):
         )
         registrar_kardex_inicial(lote_jeringa_vit)
 
+        # Lotes FEFO en Bodega Central y Vitrina para los 20 medicamentos ampliados del Arsenal APS
+        for (cod, _, _, _, _, _, _, _, _, _, _, cant_bod, cant_vit, dias_bod, dias_vit) in arsenal_ampliado_spec:
+            m_obj = meds_ampliados[cod]
+            prefijo = cod.replace('MED-', '').replace('-', '')[:8]
+            l_bod, _ = Lote.objects.get_or_create(
+                medicamento=m_obj,
+                numero_lote=f'{prefijo}-2026-B1',
+                ubicacion=bodega,
+                defaults={
+                    'fecha_fabricacion': hoy - timedelta(days=45),
+                    'fecha_vencimiento': hoy + timedelta(days=dias_bod),
+                    'cantidad_inicial': cant_bod,
+                    'cantidad_actual': cant_bod,
+                    'proveedor': 'CENABAST — Remesa Oficial APS',
+                },
+            )
+            registrar_kardex_inicial(l_bod)
+            l_vit, _ = Lote.objects.get_or_create(
+                medicamento=m_obj,
+                numero_lote=f'{prefijo}-2026-V1',
+                ubicacion=vitrina,
+                defaults={
+                    'fecha_fabricacion': hoy - timedelta(days=90),
+                    'fecha_vencimiento': hoy + timedelta(days=dias_vit),
+                    'cantidad_inicial': cant_vit,
+                    'cantidad_actual': cant_vit,
+                    'proveedor': 'CENABAST — Reposición Vitrina APS',
+                },
+            )
+            registrar_kardex_inicial(l_vit)
+
         # ----------------------------------------------------
         # 7. PROGRAMAS GES / AUGE Y CONTROL DE CUOTAS
         # ----------------------------------------------------
@@ -915,6 +1092,97 @@ class Command(BaseCommand):
             }
         )
 
+        # 5 Patologías Crónicas GES oficiales adicionales (Decreto GES MINSAL APS -> 8 patologías totales)
+        ges_depresion, _ = PatologiaGES.objects.get_or_create(
+            codigo='GES-34',
+            defaults={
+                'nombre': 'Depresión en personas de 15 años y más',
+                'descripcion': 'Garantía Explícita de Salud N° 34, terapia farmacológica antidepresiva ambulatoria APS',
+                'activa': True,
+            }
+        )
+        ges_asma, _ = PatologiaGES.objects.get_or_create(
+            codigo='GES-61',
+            defaults={
+                'nombre': 'Asma Bronquial Moderada y Grave en personas de 15 años y más',
+                'descripcion': 'Garantía Explícita de Salud N° 61, terapia inhalatoria de mantención y rescate en CESFAM',
+                'activa': True,
+            }
+        )
+        ges_hipotir, _ = PatologiaGES.objects.get_or_create(
+            codigo='GES-76',
+            defaults={
+                'nombre': 'Hipotiroidismo en personas de 15 años y más',
+                'descripcion': 'Garantía Explícita de Salud N° 76, sustitución hormonal tiroidea continua en APS',
+                'activa': True,
+            }
+        )
+        ges_artrosis, _ = PatologiaGES.objects.get_or_create(
+            codigo='GES-41',
+            defaults={
+                'nombre': 'Artrosis de Cadera y/o Rodilla Leve o Moderada (55 años y más)',
+                'descripcion': 'Garantía Explícita de Salud N° 41, manejo analgésico y antiinflamatorio ambulatorio',
+                'activa': True,
+            }
+        )
+        ges_paliativos, _ = PatologiaGES.objects.get_or_create(
+            codigo='GES-08',
+            defaults={
+                'nombre': 'Alivio del Dolor y Cuidados Paliativos por Cáncer Avanzado',
+                'descripcion': 'Garantía Explícita de Salud N° 4, manejo escalonado del dolor oncológico y opioides',
+                'activa': True,
+            }
+        )
+
+        # Enriquecer canastas existentes y crear canastas para las 5 nuevas patologías GES
+        CanastaGES.objects.get_or_create(patologia=ges_hta, medicamento=meds_ampliados['MED-CARD-002'], defaults={'cantidad_por_cuota': 60, 'cuotas_autorizadas': 12})
+        CanastaGES.objects.get_or_create(patologia=ges_hta, medicamento=meds_ampliados['MED-CARD-003'], defaults={'cantidad_por_cuota': 30, 'cuotas_autorizadas': 12})
+        CanastaGES.objects.get_or_create(patologia=ges_dm2, medicamento=meds_ampliados['MED-MET-002'], defaults={'cantidad_por_cuota': 30, 'cuotas_autorizadas': 12})
+        CanastaGES.objects.get_or_create(patologia=ges_epoc, medicamento=meds_ampliados['MED-RESP-003'], defaults={'cantidad_por_cuota': 1, 'cuotas_autorizadas': 12})
+        canasta_sertralina, _ = CanastaGES.objects.get_or_create(patologia=ges_depresion, medicamento=meds_ampliados['MED-SM-001'], defaults={'cantidad_por_cuota': 30, 'cuotas_autorizadas': 12})
+        canasta_budesonida, _ = CanastaGES.objects.get_or_create(patologia=ges_asma, medicamento=meds_ampliados['MED-RESP-002'], defaults={'cantidad_por_cuota': 1, 'cuotas_autorizadas': 12})
+        CanastaGES.objects.get_or_create(patologia=ges_asma, medicamento=med_salbutamol, defaults={'cantidad_por_cuota': 1, 'cuotas_autorizadas': 12})
+        canasta_levotiroxina, _ = CanastaGES.objects.get_or_create(patologia=ges_hipotir, medicamento=meds_ampliados['MED-MET-003'], defaults={'cantidad_por_cuota': 30, 'cuotas_autorizadas': 12})
+        CanastaGES.objects.get_or_create(patologia=ges_artrosis, medicamento=med_paracetamol, defaults={'cantidad_por_cuota': 60, 'cuotas_autorizadas': 12})
+        canasta_ibuprofeno, _ = CanastaGES.objects.get_or_create(patologia=ges_artrosis, medicamento=meds_ampliados['MED-ANAL-002'], defaults={'cantidad_por_cuota': 30, 'cuotas_autorizadas': 12})
+        canasta_tramadol, _ = CanastaGES.objects.get_or_create(patologia=ges_paliativos, medicamento=meds_ampliados['MED-ANAL-003'], defaults={'cantidad_por_cuota': 30, 'cuotas_autorizadas': 12})
+        CanastaGES.objects.get_or_create(patologia=ges_paliativos, medicamento=med_morfina, defaults={'cantidad_por_cuota': 10, 'cuotas_autorizadas': 12})
+
+        # Inscripciones GES de los 6 nuevos pacientes crónicos (pacientes_creados[5..10])
+        pac_marcela = pacientes_creados[5]   # GES-76 Hipotiroidismo
+        pac_roberto = pacientes_creados[6]   # GES-61 Asma Bronquial
+        pac_camila = pacientes_creados[7]    # GES-34 Depresión
+        pac_jorge = pacientes_creados[8]     # GES-41 Artrosis + GES-01 HTA (multimórbido)
+        pac_elena = pacientes_creados[9]     # GES-08 Cuidados Paliativos (PRAIS)
+        pac_claudio = pacientes_creados[10]  # GES-02 Diabetes Tipo 2
+
+        for p_ges, pat_ges, can_ges, cuotas_previas in [
+            (pac_marcela, ges_hipotir, canasta_levotiroxina, 2),
+            (pac_roberto, ges_asma, canasta_budesonida, 3),
+            (pac_camila, ges_depresion, canasta_sertralina, 2),
+            (pac_jorge, ges_artrosis, canasta_ibuprofeno, 4),
+            (pac_jorge, ges_hta, canasta_losartan, 4),
+            (pac_elena, ges_paliativos, canasta_tramadol, 1),
+            (pac_claudio, ges_dm2, canasta_metformina, 5),
+        ]:
+            insc_n, _ = InscripcionGES.objects.get_or_create(
+                paciente=p_ges,
+                patologia=pat_ges,
+                defaults={
+                    'fecha_inscripcion': hoy - timedelta(days=95),
+                    'fecha_inicio_periodo': hoy - timedelta(days=95),
+                    'fecha_fin_periodo': hoy + timedelta(days=270),
+                    'activa': True,
+                },
+            )
+            for num_c in range(1, cuotas_previas + 1):
+                CuotaGES.objects.get_or_create(
+                    inscripcion=insc_n,
+                    canasta=can_ges,
+                    numero_cuota=num_c,
+                    defaults={'cantidad_entregada': can_ges.cantidad_por_cuota},
+                )
+
         # ----------------------------------------------------
         # 8. CARRO DE PARO Y PLANTILLA CANÓNICA
         # ----------------------------------------------------
@@ -958,6 +1226,26 @@ class Command(BaseCommand):
                 'ubicacion_en_carro': 'Cajón 1 - Anticolinérgicos',
             }
         )
+        # Auditoría clínica de Carro de Paro Adulto (Protocolo MINSAL/APS: 11 ítems en 3 cajones)
+        for med_cp, cant_cp, ubic_cp in [
+            (meds_ampliados['MED-URG-004'], 5, 'Cajón 1 - Antiarrítmicos (Lidocaína 2%)'),
+            (meds_ampliados['MED-CARD-006'], 5, 'Cajón 1 - Diuréticos de Emergencia'),
+            (meds_ampliados['MED-URG-005'], 5, 'Cajón 2 - Corticoides / Shock Anafiláctico'),
+            (meds_ampliados['MED-URG-006'], 5, 'Cajón 2 - Antihistamínicos / Anafilaxia'),
+            (meds_ampliados['MED-MET-004'], 5, 'Cajón 2 - Emergencias Metabólicas (Hipoglicemia)'),
+            (meds_ampliados['MED-CTRL-003'], 5, 'Cajón 2 - Anticonvulsivantes (D.S. 405)'),
+            (ins_suero, 4, 'Cajón 3 - Soluciones Parenterales'),
+            (ins_jeringa, 10, 'Cajón 3 - Insumos de Acceso Venoso'),
+        ]:
+            PlantillaItemCarro.objects.get_or_create(
+                carro=carro_paro,
+                medicamento=med_cp,
+                defaults={
+                    'cantidad_requerida': cant_cp,
+                    'cantidad_actual': cant_cp,
+                    'ubicacion_en_carro': ubic_cp,
+                },
+            )
 
         # Consumo de prueba registrado por Personal Clínico -> Carro de Paro parte con faltante = 2
         if not ConsumoCarroClinico.objects.filter(carro=carro_paro).exists() and not ReposicionCarro.objects.filter(carro=carro_paro).exists():
@@ -1020,6 +1308,24 @@ class Command(BaseCommand):
                 'cantidad_requerida': 5,
                 'cantidad_actual': 5,
                 'ubicacion_en_carro': 'Cajón Procedimientos - Ampollas',
+            }
+        )
+        PlantillaItemCarro.objects.get_or_create(
+            carro=carro_unidosis,
+            medicamento=meds_ampliados['MED-GAST-001'],
+            defaults={
+                'cantidad_requerida': 15,
+                'cantidad_actual': 15,
+                'ubicacion_en_carro': 'Cajón 1 - Protección Gástrica',
+            }
+        )
+        PlantillaItemCarro.objects.get_or_create(
+            carro=carro_unidosis,
+            medicamento=meds_ampliados['MED-ANAL-002'],
+            defaults={
+                'cantidad_requerida': 15,
+                'cantidad_actual': 15,
+                'ubicacion_en_carro': 'Cajón 1 - Analgesia y Antiinflamatorios',
             }
         )
         carro_unidosis.estado = (
@@ -1548,6 +1854,15 @@ class Command(BaseCommand):
             'REC-DEMO-008',
         ]
 
+        defensa_recetas_nums = [
+            'REC-DEF-001',
+            'REC-DEF-002',
+            'REC-DEF-003',
+            'REC-DEF-004',
+            'REC-DEF-005',
+            'REC-DEF-006',
+        ]
+
         esc_base, _ = EscenarioSimulacion.objects.get_or_create(
             nombre='Escenario Base — Operación General CESFAM',
             defaults={
@@ -1557,7 +1872,7 @@ class Command(BaseCommand):
             },
         )
         esc_base.pacientes.set(Paciente.objects.exclude(rut__in=demo_ruts))
-        esc_base.recetas.set(Receta.objects.exclude(numero_receta__in=demo_recetas_nums))
+        esc_base.recetas.set(Receta.objects.exclude(numero_receta__in=(demo_recetas_nums + defensa_recetas_nums)))
 
         esc_eval, _ = EscenarioSimulacion.objects.get_or_create(
             nombre='Evaluación 1 — Crónicos GES y Controlados ISP',
@@ -2107,5 +2422,159 @@ class Command(BaseCommand):
             rec_demo_a, rec_demo_b, rec_demo_c, rec_demo_d,
             rec_demo_e, rec_demo_f, rec_demo_g, rec_demo_h,
         ])
+
+        # ----------------------------------------------------
+        # 12C. ESCENARIO DEDICADO PARA DEFENSA EN VIVO (GUION 8 MINUTOS 50/50)
+        # ----------------------------------------------------
+        self.stdout.write("12C. Configurando escenario 'Defensa Comisión — Guion 8 Minutos CESFAM'...")
+        med_doc_0 = medicos_creados[0]
+        med_doc_1 = medicos_creados[1] if len(medicos_creados) > 1 else med_doc_0
+        med_doc_2 = medicos_creados[2] if len(medicos_creados) > 2 else med_doc_0
+
+        def _upsert_receta_def(num, pac, medico, tipo, diag, items_spec):
+            rec, creado_r = Receta.objects.get_or_create(
+                numero_receta=num,
+                defaults={
+                    'paciente': pac,
+                    'medico': medico,
+                    'tipo': tipo,
+                    'estado': Receta.EstadoReceta.PENDIENTE,
+                    'diagnostico': diag,
+                    'fecha_emision': hoy,
+                    'fecha_vencimiento': hoy + timedelta(days=30),
+                },
+            )
+            if not creado_r and limpiar_defensa:
+                rec.estado = Receta.EstadoReceta.PENDIENTE
+                rec.autorizada_qf = False
+                rec.qf_autorizador = None
+                rec.firma_qf = ''
+                rec.fecha_emision = hoy
+                rec.fecha_vencimiento = hoy + timedelta(days=30)
+                rec.save(update_fields=['estado', 'autorizada_qf', 'qf_autorizador', 'firma_qf', 'fecha_emision', 'fecha_vencimiento'])
+            for med_i, cant_i, pos_i, dias_i in items_spec:
+                det, _ = DetalleReceta.objects.get_or_create(
+                    receta=rec,
+                    medicamento=med_i,
+                    defaults={
+                        'cantidad_prescrita': cant_i,
+                        'cantidad_dispensada': 0,
+                        'posologia': pos_i,
+                        'dias_tratamiento': dias_i,
+                    },
+                )
+                if limpiar_defensa and det.cantidad_dispensada != 0:
+                    det.cantidad_dispensada = 0
+                    det.save(update_fields=['cantidad_dispensada'])
+            return rec
+
+        rec_def_1 = _upsert_receta_def(
+            'REC-DEF-001', pac_demo_2, med_doc_0, Receta.TipoReceta.CRONICA,
+            'Hipertensión Arterial Primaria GES-01 (Retiro con Tercero Autorizado)',
+            [(med_losartan, 30, '1 comprimido cada 24 horas en la mañana (30 días)', 30)],
+        )
+        rec_def_2 = _upsert_receta_def(
+            'REC-DEF-002', pac_marcela, med_doc_1, Receta.TipoReceta.CRONICA,
+            'Hipotiroidismo Primario GES-76 — Control semestral APS',
+            [(meds_ampliados['MED-MET-003'], 30, '1 comprimido 50 mcg en ayunas 30 min antes del desayuno', 30)],
+        )
+        rec_def_3 = _upsert_receta_def(
+            'REC-DEF-003', pac_roberto, med_doc_2, Receta.TipoReceta.CRONICA,
+            'Asma Bronquial Moderada GES-61 — Terapia inhalatoria continua',
+            [(meds_ampliados['MED-RESP-002'], 1, '2 inhalaciones cada 12 horas con aerocámara (30 días)', 30)],
+        )
+        rec_def_4 = _upsert_receta_def(
+            'REC-DEF-004', pac_camila, med_doc_1, Receta.TipoReceta.CRONICA,
+            'Episodio Depresivo Moderado GES-34 — Tratamiento ambulatorio APS',
+            [(meds_ampliados['MED-SM-001'], 30, '1 comprimido 50 mg al día después del desayuno', 30)],
+        )
+        rec_def_5 = _upsert_receta_def(
+            'REC-DEF-005', pac_jorge, med_doc_0, Receta.TipoReceta.RETENIDA,
+            'Trastorno de Ansiedad y Dolor Artrosis GES-41 — Psicotrópico D.S. 405',
+            [(med_clonazepam, 30, '1/2 comprimido en la noche según indicación médica', 30)],
+        )
+        rec_def_6 = _upsert_receta_def(
+            'REC-DEF-006', pac_elena, med_doc_2, Receta.TipoReceta.CHEQUE,
+            'Alivio del Dolor y Cuidados Paliativos GES-08 (PRAIS) — Estupefaciente D.S. 404',
+            [(med_morfina, 5, '1 ampolla subcutánea SOS dolor severo bajo control paliativo', 15)],
+        )
+
+        consigna_defensa = (
+            "Guion Oficial Defensa 8 Minutos (50/50):\n"
+            "• Egon (Admin + Técnico): Dashboard, Usuarios/Excel, Escenarios, 4 Reportes → Pacientes GES (8 patologías) y Dispensación estándar (REC-DEF-001 Héctor Riquelme o REC-DEF-002 Marcela Gutiérrez).\n"
+            "• Renato (Bodega + Q.F. + Clínico + Admin): Arsenal (31 fármacos), Inventario FEFO + Traspaso Bodega→Vitrina, CENABAST 3 etapas (quiebre Salbutamol), Controlado ISP (REC-DEF-005 Clonazepam o REC-DEF-006 Morfina) + Libro Foliado, Carro de Paro (11 ítems sellado -> consumo -> reposición FEFO) y cierre en Auditoría Inmutable (Admin)."
+        )
+        desc_defensa = (
+            'Escenario limpio y listo para la defensa en vivo (8 min): 8 pacientes crónicos GES (HTA, DM2, EPOC, Asma, '
+            'Hipotiroidismo, Depresión, Artrosis y Cuidados Paliativos), 6 recetas frescas (estándar + D.S. 404/405), '
+            'quiebre de Salbutamol para CENABAST, semáforo FEFO activo y Carro de Paro de 11 ítems SELLADO listo para simular emergencia.'
+        )
+
+        esc_defensa, creado_def = EscenarioSimulacion.objects.get_or_create(
+            nombre='Defensa Comisión — Guion 8 Minutos CESFAM',
+            defaults={
+                'descripcion': desc_defensa,
+                'modalidad': EscenarioSimulacion.Modalidad.INCIDENCIAS,
+                'consignas_personalizadas': consigna_defensa,
+                'mostrar_consigna_a_estudiantes': False,
+                'simular_quiebre': True,
+                'medicamento_quiebre': med_salbutamol,
+                'simular_alerta_fefo': True,
+                'simular_consumo_carro': False,
+                'activo': False,
+                'creado_por': admin_seed,
+            },
+        )
+        if not creado_def:
+            esc_defensa.descripcion = desc_defensa
+            esc_defensa.modalidad = EscenarioSimulacion.Modalidad.INCIDENCIAS
+            esc_defensa.consignas_personalizadas = consigna_defensa
+            esc_defensa.mostrar_consigna_a_estudiantes = False
+            esc_defensa.simular_quiebre = True
+            esc_defensa.medicamento_quiebre = med_salbutamol
+            esc_defensa.simular_alerta_fefo = True
+            esc_defensa.simular_consumo_carro = False
+            esc_defensa.save(update_fields=[
+                'descripcion', 'modalidad', 'consignas_personalizadas', 'mostrar_consigna_a_estudiantes',
+                'simular_quiebre', 'medicamento_quiebre', 'simular_alerta_fefo', 'simular_consumo_carro',
+            ])
+        esc_defensa.pacientes.set([
+            pac_demo_2, pac_marcela, pac_roberto, pac_camila,
+            pac_jorge, pac_elena, pac_claudio, pac_demo_4,
+        ])
+        esc_defensa.recetas.set([
+            rec_def_1, rec_def_2, rec_def_3, rec_def_4, rec_def_5, rec_def_6,
+        ])
+
+        if limpiar_defensa:
+            self.stdout.write("12D. Ejecutando limpieza pre-defensa (--limpiar-defensa)...")
+            # 1) Eliminar borradores CENABAST sueltos de pruebas anteriores
+            borradores_elim, _ = OrdenAbastecimiento.objects.filter(
+                estado__in=[OrdenAbastecimiento.EstadoOrden.PENDIENTE, OrdenAbastecimiento.EstadoOrden.ANULADA]
+            ).delete()
+            # 2) Dejar Carro de Paro 100 % COMPLETO y SELLADO con sus 11 ítems listos para la demo en vivo
+            for item_cp in carro_paro.plantilla_items.all():
+                if item_cp.cantidad_actual != item_cp.cantidad_requerida:
+                    item_cp.cantidad_actual = item_cp.cantidad_requerida
+                    item_cp.save(update_fields=['cantidad_actual'])
+            carro_paro.estado = CarroClinico.EstadoCarro.COMPLETO
+            carro_paro.numero_precinto = 'PREC-2026-DEF-01'
+            carro_paro.fecha_ultimo_precinto = datetime.now(timezone.utc)
+            carro_paro.save(update_fields=['estado', 'numero_precinto', 'fecha_ultimo_precinto'])
+            # 3) Revertir dispensaciones previas de las recetas REC-DEF-* si ya se ensayaron
+            def_ids = [r.pk for r in [rec_def_1, rec_def_2, rec_def_3, rec_def_4, rec_def_5, rec_def_6]]
+            CuotaGES.objects.filter(dispensacion__receta_id__in=def_ids).delete()
+            LibroControlados.objects.filter(receta_id__in=def_ids).delete()
+            Dispensacion.objects.filter(receta_id__in=def_ids).delete()
+            # 4) Activar escenario de Defensa y disparar sus incidencias limpias (quiebre Salbutamol + FEFO 12d/vencido)
+            EscenarioSimulacion.objects.exclude(pk=esc_defensa.pk).update(activo=False)
+            esc_defensa.activo = True
+            esc_defensa.save(update_fields=['activo'])
+            incidencias_def = esc_defensa.aplicar_incidencias(admin_seed)
+            esc_defensa.marcar_actualizado()
+            self.stdout.write(self.style.SUCCESS(
+                f"  [DEFENSA OK] Escenario '{esc_defensa.nombre}' activo, Carro de Paro sellado (11 ítems), "
+                f"{borradores_elim} borrador(es) de prueba limpiados, incidencias: {incidencias_def}"
+            ))
 
         self.stdout.write(self.style.SUCCESS("\n[EXITO] Base de datos relacional (PostgreSQL) y documental (MongoDB) pobladas correctamente."))
