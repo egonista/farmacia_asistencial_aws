@@ -5,6 +5,7 @@ Incluye: Validación de RUT chileno, cifrado Fernet, helpers varios.
 import base64
 import hashlib
 import logging
+import os
 import re
 from datetime import datetime, timezone
 
@@ -210,24 +211,26 @@ def registrar_auditoria(usuario, accion, entidad, valores_anteriores=None, valor
         import logging
         logging.getLogger(__name__).warning(f'Error registrando auditoría PostgreSQL: {e}')
 
-    # 2. Sincronización secundaria opcional (si se habilita modo híbrido)
-    try:
-        from core.mongo_client import get_mongo_db
-        db = get_mongo_db()
-        if db is not None:
-            db.auditoria_inmutable.insert_one({
-                'timestamp': datetime.now(timezone.utc).isoformat(),
-                'ip_origen': ip,
-                'usuario_id': user_obj.id if user_obj else 0,
-                'usuario_username': username_str,
-                'rol': rol_str,
-                'accion': accion,
-                'entidad_afectada': entidad,
-                'valores_anteriores': valores_anteriores or {},
-                'valores_nuevos': valores_nuevos or {},
-            })
-    except Exception:
-        pass
+    # 2. Sincronización secundaria opcional (solo si hay MONGODB_URI explícito o en entorno SQLite/pruebas)
+    from django.conf import settings as django_settings
+    if os.environ.get('MONGODB_URI', '').strip() or getattr(django_settings, 'DB_ENGINE', 'sqlite') != 'postgresql':
+        try:
+            from core.mongo_client import get_mongo_db
+            db = get_mongo_db()
+            if db is not None:
+                db.auditoria_inmutable.insert_one({
+                    'timestamp': datetime.now(timezone.utc).isoformat(),
+                    'ip_origen': ip,
+                    'usuario_id': user_obj.id if user_obj else 0,
+                    'usuario_username': username_str,
+                    'rol': rol_str,
+                    'accion': accion,
+                    'entidad_afectada': entidad,
+                    'valores_anteriores': valores_anteriores or {},
+                    'valores_nuevos': valores_nuevos or {},
+                })
+        except Exception:
+            pass
 
 
 def registrar_auditoria_libro_controlados(usuario, registro, origen):

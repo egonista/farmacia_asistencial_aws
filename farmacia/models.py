@@ -147,6 +147,16 @@ class Medicamento(models.Model):
 
     def _stock_vigente(self, tipo_ubicacion=None):
         """Suma el stock actual de lotes activos, fuera de cuarentena y vigentes, filtrable por ubicación."""
+        prefetched = getattr(self, '_prefetched_objects_cache', None)
+        if prefetched and 'lotes' in prefetched:
+            return sum(
+                lote.cantidad_actual
+                for lote in prefetched['lotes']
+                if lote.activo
+                and not lote.en_cuarentena
+                and not lote.esta_vencido
+                and (tipo_ubicacion is None or lote.ubicacion.tipo == tipo_ubicacion)
+            )
         qs = self.lotes.filter(activo=True, en_cuarentena=False).select_related('ubicacion')
         if tipo_ubicacion:
             qs = qs.filter(ubicacion__tipo=tipo_ubicacion)

@@ -35,14 +35,21 @@ def get_mongo_db():
     if _mongo_db is not None:
         return _mongo_db
 
+    # Si no se configuró MONGODB_URI explícitamente en el entorno, usar fallback sin bloquear 3 s esperando localhost
+    mongo_uri_env = os.environ.get('MONGODB_URI', '').strip()
+    if not mongo_uri_env:
+        _fallback_mode = True
+        _mongo_db = FallbackDocStore()
+        return _mongo_db
+
     try:
         from pymongo import MongoClient
         from pymongo.errors import ServerSelectionTimeoutError
 
         _mongo_client = MongoClient(
-            settings.MONGODB_URI,
-            serverSelectionTimeoutMS=3000,
-            connectTimeoutMS=3000,
+            mongo_uri_env,
+            serverSelectionTimeoutMS=1500,
+            connectTimeoutMS=1500,
         )
         # Verificar conectividad
         _mongo_client.admin.command('ping')

@@ -326,7 +326,7 @@ def dashboard(request):
     # KPIs principales
     total_medicamentos = Medicamento.objects.filter(activo=True).count()
     medicamentos_en_quiebre = sum(
-        1 for m in Medicamento.objects.filter(activo=True) if m.en_quiebre
+        1 for m in Medicamento.objects.filter(activo=True).prefetch_related('lotes__ubicacion') if m.en_quiebre
     )
 
     lotes_vencidos = Lote.objects.filter(

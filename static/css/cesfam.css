@@ -762,7 +762,8 @@ body.sidebar-drawer-open {
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    max-width: 100%;
     margin-left: auto;
 }
 
@@ -1464,19 +1465,19 @@ html.high-contrast .audit-detail-section-title {
 }
 
 .firma-render-slot {
-    height: 64px;
+    height: 78px;
     display: flex;
     align-items: flex-end;
     justify-content: center;
     margin-bottom: 4px;
-    padding-bottom: 2px;
+    padding-bottom: 3px;
 }
 
 .firma-manuscrita-img {
-    max-height: 62px;
-    max-width: 240px;
+    height: 62px;
+    max-height: 74px;
+    max-width: 265px;
     width: auto;
-    height: auto;
     object-fit: contain;
     display: block;
 }
@@ -1508,8 +1509,10 @@ html.high-contrast .audit-detail-section-title {
 }
 
 .firma-mini-thumb {
-    max-height: 28px;
-    max-width: 110px;
+    height: 36px;
+    max-height: 42px;
+    max-width: 155px;
+    width: auto;
     object-fit: contain;
     display: block;
     margin-top: 2px;

@@ -109,10 +109,24 @@
                         {% endif %}
                     </div>
 
-                    <div class="d-grid mt-auto">
-                        <a href="{% url 'carros_clinicos:carro_detalle' carro.pk %}" class="btn btn-carro-action {% if carro.total_faltantes > 0 %}btn-cesfam{% else %}btn-soft-primary{% endif %}">
+                    <div class="d-flex gap-2 mt-auto">
+                        <a href="{% url 'carros_clinicos:carro_detalle' carro.pk %}" class="btn btn-carro-action flex-grow-1 {% if carro.total_faltantes > 0 %}btn-cesfam{% else %}btn-soft-primary{% endif %}">
                             <i class="bi bi-eye-fill"></i>Ver Dotación y Reposición
                         </a>
+                        {% if user.rol == 'admin' or user.rol == 'quimico' %}
+                        <button type="button"
+                                class="btn btn-surface btn-duplicar-carro-lista flex-shrink-0"
+                                title="Duplicar carro y toda su dotación estándar"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modalDuplicarCarroLista"
+                                data-url="{% url 'carros_clinicos:carro_duplicar' carro.pk %}"
+                                data-nombre="{{ carro.nombre }}"
+                                data-tipo="{{ carro.tipo }}"
+                                data-ubicacion="{{ carro.ubicacion_fisica }}"
+                                data-items="{{ carro.plantilla_items.count }}">
+                            <i class="bi bi-copy"></i>Duplicar
+                        </button>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -166,9 +180,73 @@
                         Este tipo de carro es de uso diario continuo en box y <strong>no requiere precinto de seguridad</strong>.
                     </div>
                 </div>
-                <div class="modal-footer">
+                    <div class="modal-footer">
                     <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-cesfam"><i class="bi bi-check-lg me-1"></i>Crear Carro</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Duplicar Carro desde Listado -->
+<div class="modal fade" id="modalDuplicarCarroLista" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="bi bi-copy me-2"></i>Duplicar Carro Clínico</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" id="formDuplicarCarroLista" action="">
+                {% csrf_token %}
+                <input type="hidden" name="origen_vista" value="lista">
+                <div class="modal-body">
+                    <div class="alert alert-info py-2 small mb-3">
+                        <i class="bi bi-layers me-1"></i>
+                        Se copiará la plantilla estándar de <strong id="dupListaOrigenNombre"></strong>
+                        (<strong id="dupListaOrigenItems">0</strong> ítems con cantidades requeridas y cajones) sin copiar consumos previos.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="dupListaNombre">Nuevo Nombre del Carro</label>
+                        <input type="text" name="nombre" id="dupListaNombre" class="form-control" maxlength="100" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="dupListaTipo">Tipo de Carro</label>
+                        <select name="tipo" id="dupListaTipo" class="form-select">
+                            {% for val, label in tipos_carro %}
+                            <option value="{{ val }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="dupListaUbicacion">Nueva Ubicación Física / Servicio</label>
+                        <input type="text" name="ubicacion_fisica" id="dupListaUbicacion" class="form-control" maxlength="200" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="dupListaModoStock">Dotación Inicial del Carro Copiado</label>
+                        <select name="modo_stock" id="dupListaModoStock" class="form-select">
+                            <option value="completo" selected>Dotación completa (listo para operar con stock completo)</option>
+                            <option value="vacio">Stock en 0 (listo para practicar reposición FEFO desde Farmacia)</option>
+                        </select>
+                    </div>
+                    <div class="mb-2" id="wrapDupListaPrecinto">
+                        <label class="form-label fw-bold" for="dupListaPrecinto">
+                            Precinto de Seguridad Inicial <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" name="numero_precinto" id="dupListaPrecinto" class="form-control" maxlength="50"
+                               placeholder="Ej: PREC-2026-PARO-02">
+                        <div class="form-text small">
+                            Obligatorio para Carro de Paro con dotación completa.
+                        </div>
+                    </div>
+                    <div class="alert alert-light border small py-2 mb-0 d-none" id="avisoDupListaSinPrecinto">
+                        <i class="bi bi-info-circle text-clinical-primary me-1"></i>
+                        <span id="txtAvisoDupListaSinPrecinto">Este carro no requiere precinto inicial.</span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-cesfam"><i class="bi bi-copy me-1"></i>Crear Copia del Carro</button>
                 </div>
             </form>
         </div>
@@ -180,16 +258,75 @@
     const wrap = document.getElementById('wrapPrecintoNuevoCarro');
     const aviso = document.getElementById('avisoSinPrecintoCarro');
     const inp = document.getElementById('inputPrecintoNuevoCarro');
-    if (!sel || !inp || !wrap) return;
-    function actualizarPrecinto() {
-        const esParo = sel.value === 'paro';
-        wrap.classList.toggle('d-none', !esParo);
-        if (aviso) aviso.classList.toggle('d-none', esParo);
-        inp.required = esParo;
-        if (!esParo) inp.value = '';
+    if (sel && inp && wrap) {
+        function actualizarPrecinto() {
+            const esParo = sel.value === 'paro';
+            wrap.classList.toggle('d-none', !esParo);
+            if (aviso) aviso.classList.toggle('d-none', esParo);
+            inp.required = esParo;
+            if (!esParo) inp.value = '';
+        }
+        sel.addEventListener('change', actualizarPrecinto);
+        actualizarPrecinto();
     }
-    sel.addEventListener('change', actualizarPrecinto);
-    actualizarPrecinto();
+
+    const formDup = document.getElementById('formDuplicarCarroLista');
+    const lblOrigNombre = document.getElementById('dupListaOrigenNombre');
+    const lblOrigItems = document.getElementById('dupListaOrigenItems');
+    const inpDupNombre = document.getElementById('dupListaNombre');
+    const selDupTipo = document.getElementById('dupListaTipo');
+    const inpDupUbic = document.getElementById('dupListaUbicacion');
+    const selDupModo = document.getElementById('dupListaModoStock');
+    const wrapDupPrec = document.getElementById('wrapDupListaPrecinto');
+    const inpDupPrec = document.getElementById('dupListaPrecinto');
+    const avisoDup = document.getElementById('avisoDupListaSinPrecinto');
+    const txtAvisoDup = document.getElementById('txtAvisoDupListaSinPrecinto');
+    let dupItemsCount = 0;
+
+    function syncDupListaPrecinto() {
+        if (!selDupTipo || !selDupModo || !wrapDupPrec || !inpDupPrec) return;
+        const esParo = selDupTipo.value === 'paro';
+        const esCompleto = selDupModo.value === 'completo';
+        const requiere = esParo && esCompleto && dupItemsCount > 0;
+        wrapDupPrec.classList.toggle('d-none', !requiere);
+        inpDupPrec.required = requiere;
+        if (!requiere) inpDupPrec.value = '';
+        if (avisoDup && txtAvisoDup) {
+            avisoDup.classList.toggle('d-none', requiere);
+            if (!esParo) {
+                txtAvisoDup.textContent = 'Este tipo de carro es de uso diario y no requiere precinto de seguridad.';
+            } else if (!esCompleto) {
+                txtAvisoDup.textContent = 'El Carro de Paro nacerá en estado Incompleto (sin precinto) listo para practicar reposición y sellado.';
+            } else {
+                txtAvisoDup.textContent = 'Como el carro origen aún no tiene ítems configurados, el precinto se asignará al completar la dotación.';
+            }
+        }
+    }
+
+    document.querySelectorAll('.btn-duplicar-carro-lista').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            if (!formDup) return;
+            formDup.action = this.dataset.url || '';
+            const origNombre = this.dataset.nombre || '';
+            dupItemsCount = parseInt(this.dataset.items || '0', 10) || 0;
+            if (lblOrigNombre) lblOrigNombre.textContent = origNombre;
+            if (lblOrigItems) lblOrigItems.textContent = String(dupItemsCount);
+            if (inpDupNombre) {
+                const base = origNombre.length > 90 ? origNombre.slice(0, 90) : origNombre;
+                inpDupNombre.value = base + ' (Copia)';
+            }
+            if (selDupTipo) selDupTipo.value = this.dataset.tipo || 'paro';
+            if (inpDupUbic) inpDupUbic.value = this.dataset.ubicacion || '';
+            if (selDupModo) selDupModo.value = 'completo';
+            if (inpDupPrec) inpDupPrec.value = '';
+            syncDupListaPrecinto();
+        });
+    });
+
+    if (selDupTipo && selDupModo) {
+        selDupTipo.addEventListener('change', syncDupListaPrecinto);
+        selDupModo.addEventListener('change', syncDupListaPrecinto);
+    }
 })();
 </script>
 {% endif %}

@@ -271,7 +271,7 @@
                     <th>Medicamento / Insumo</th>
                     <th>Presentación</th>
                     <th>Stock Actual / Mín.</th>
-                    <th style="width: 190px;">Cantidad Solicitada</th>
+                    <th style="min-width: 265px;">Cantidad Solicitada</th>
                     <th>Cant. Recibida</th>
                     <th>Lote Ingresado en Bodega</th>
                     {% if orden.estado == 'pendiente' %}
@@ -296,15 +296,15 @@
                     </td>
                     <td>
                         {% if orden.estado == 'pendiente' %}
-                        <form method="post" class="d-flex gap-1 m-0 no-print">
+                        <form method="post" class="d-flex align-items-center gap-1 m-0 no-print">
                             {% csrf_token %}
                             <input type="hidden" name="accion" value="actualizar_item">
                             <input type="hidden" name="detalle_id" value="{{ d.id }}">
-                            <div class="input-group input-group-sm">
-                                <input type="number" name="cantidad_solicitada" class="form-control fw-bold" value="{{ d.cantidad_solicitada }}" min="1" required>
-                                <span class="input-group-text bg-light small">{{ d.medicamento.unidad_medida_plural }}</span>
+                            <div class="input-group input-group-sm flex-nowrap" style="min-width: 215px;">
+                                <input type="number" name="cantidad_solicitada" class="form-control fw-bold text-end" style="min-width: 105px;" value="{{ d.cantidad_solicitada }}" min="1" required>
+                                <span class="input-group-text bg-light small text-nowrap">{{ d.medicamento.unidad_medida_plural }}</span>
                             </div>
-                            <button type="submit" class="btn btn-sm btn-dark" title="Guardar nueva cantidad">
+                            <button type="submit" class="btn btn-sm btn-dark flex-shrink-0" title="Guardar nueva cantidad">
                                 <i class="bi bi-check-lg"></i>
                             </button>
                         </form>
@@ -518,22 +518,22 @@
                                 {% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label fw-bold small">Stock Mínimo (Alerta)</label>
+                        <div class="col-md-2">
+                            <label class="form-label fw-bold small">Stock Mínimo</label>
                             <input type="number" name="stock_minimo" class="form-control" value="50" min="1" required>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <label class="form-label fw-bold small">Stock Máximo</label>
                             <input type="number" name="stock_maximo" class="form-control" value="1000" min="1" required>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="form-label fw-bold small text-primary">Cantidad a Pedir *</label>
-                            <div class="input-group">
-                                <input type="number" name="cantidad_solicitada" class="form-control border-primary fw-bold" placeholder="Ej: 400" min="1" required>
-                                <span class="input-group-text bg-light small fw-semibold" id="lblOrdenNuevoUnidad">Comprimidos</span>
+                            <div class="input-group flex-nowrap">
+                                <input type="number" name="cantidad_solicitada" class="form-control border-primary fw-bold" style="min-width: 80px;" placeholder="Ej: 400" min="1" required>
+                                <span class="input-group-text bg-light small fw-semibold text-nowrap" id="lblOrdenNuevoUnidad">Comprimidos</span>
                             </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="form-label fw-bold small">Control Normativo (D.S. 404/405)</label>
                             <select name="tipo_control" class="form-select">
                                 {% for val, label in tipos_control %}

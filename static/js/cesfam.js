@@ -186,8 +186,8 @@ function inicializarPanelesFirma() {
         let ultimoPunto = null;
 
         function configurarTrazo() {
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = '#1e3a8a';
+            ctx.lineWidth = 3.2;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
         }
@@ -226,12 +226,50 @@ function inicializarPanelesFirma() {
             };
         }
 
+        function exportarFirmaRecortada() {
+            const w = canvas.width;
+            const h = canvas.height;
+            if (!w || !h) return canvas.toDataURL('image/png');
+            try {
+                const imgData = ctx.getImageData(0, 0, w, h).data;
+                let minX = w, minY = h, maxX = -1, maxY = -1;
+                for (let y = 0; y < h; y++) {
+                    const rowOffset = y * w * 4;
+                    for (let x = 0; x < w; x++) {
+                        if (imgData[rowOffset + x * 4 + 3] > 10) {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+                if (maxX < minX || maxY < minY) {
+                    return canvas.toDataURL('image/png');
+                }
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const pad = Math.round(10 * dpr);
+                const sx = Math.max(0, minX - pad);
+                const sy = Math.max(0, minY - pad);
+                const sw = Math.min(w - sx, (maxX - minX + 1) + pad * 2);
+                const sh = Math.min(h - sy, (maxY - minY + 1) + pad * 2);
+                const out = document.createElement('canvas');
+                out.width = sw;
+                out.height = sh;
+                const outCtx = out.getContext('2d');
+                outCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+                return out.toDataURL('image/png');
+            } catch (e) {
+                return canvas.toDataURL('image/png');
+            }
+        }
+
         function guardarFirma() {
             if (!tieneTrazo) {
                 hiddenInput.value = '';
                 return;
             }
-            hiddenInput.value = canvas.toDataURL('image/png');
+            hiddenInput.value = exportarFirmaRecortada();
         }
 
         function limpiarFirma() {

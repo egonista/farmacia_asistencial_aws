@@ -74,7 +74,10 @@ def carro_list(request):
             'plantilla_items__reposiciones__lote',
         )
     )
-    return render(request, 'carros_clinicos/carro_list.html', {'carros': carros})
+    return render(request, 'carros_clinicos/carro_list.html', {
+        'carros': carros,
+        'tipos_carro': CarroClinico.TipoCarro.choices,
+    })
 
 
 @rol_requerido('admin', 'quimico', 'tecnico', 'clinico')
@@ -242,6 +245,119 @@ def carro_editar(request, pk):
     )
     messages.success(request, f'Datos del carro "{carro.nombre}" actualizados correctamente.')
     return redirect('carros_clinicos:carro_detalle', pk=carro.pk)
+
+
+@rol_requerido(
+    'admin', 'quimico',
+    motivo='Solo el Administrador y el Químico Farmacéutico pueden duplicar carros clínicos y sus plantillas.'
+)
+@transaction.atomic
+def carro_duplicar(request, pk):
+    """
+    Duplica un carro clínico junto con toda su plantilla estándar de medicamentos/insumos
+    (cantidades requeridas y ubicaciones en cajón), creando un nuevo carro limpio sin
+    copiar consumos ni reposiciones históricas.
+    """
+    carro_origen = get_object_or_404(CarroClinico, pk=pk, activo=True)
+    if request.method != 'POST':
+        return redirect('carros_clinicos:carro_detalle', pk=carro_origen.pk)
+
+    nombre = request.POST.get('nombre', '').strip()[:100]
+    ubicacion = request.POST.get('ubicacion_fisica', '').strip()[:200]
+    tipo = (request.POST.get('tipo') or carro_origen.tipo).strip()
+    modo_stock = (request.POST.get('modo_stock') or 'completo').strip()
+    if modo_stock not in ('completo', 'vacio'):
+        modo_stock = 'completo'
+
+    tipos_validos = {c[0] for c in CarroClinico.TipoCarro.choices}
+    if tipo not in tipos_validos:
+        tipo = carro_origen.tipo
+
+    es_paro = tipo == CarroClinico.TipoCarro.PARO
+    precinto = request.POST.get('numero_precinto', '').strip()[:50] if es_paro else ''
+
+    next_target = request.POST.get('origen_vista', 'detalle').strip()
+    fallback_redirect = (
+        redirect('carros_clinicos:carro_list')
+        if next_target == 'lista'
+        else redirect('carros_clinicos:carro_detalle', pk=carro_origen.pk)
+    )
+
+    if not nombre or not ubicacion:
+        messages.error(request, 'Debe indicar el nombre y la ubicación física para el carro duplicado.')
+        return fallback_redirect
+
+    items_origen = list(carro_origen.plantilla_items.select_related('medicamento').all())
+    tiene_items = len(items_origen) > 0
+
+    if es_paro and modo_stock == 'completo' and tiene_items and not precinto:
+        messages.error(
+            request,
+            'Para duplicar un Carro de Paro con dotación completa debe indicar un número de precinto inicial.'
+        )
+        return fallback_redirect
+
+    if not tiene_items:
+        estado_inicial = CarroClinico.EstadoCarro.SIN_DOTACION
+        precinto_final = precinto if es_paro else ''
+        fecha_precinto = timezone.now() if es_paro and precinto_final else None
+    elif modo_stock == 'completo':
+        estado_inicial = CarroClinico.EstadoCarro.COMPLETO
+        precinto_final = precinto if es_paro else ''
+        fecha_precinto = timezone.now() if es_paro and precinto_final else None
+    else:
+        estado_inicial = CarroClinico.EstadoCarro.INCOMPLETO
+        precinto_final = ''
+        fecha_precinto = None
+
+    nuevo_carro = CarroClinico.objects.create(
+        nombre=nombre,
+        tipo=tipo,
+        ubicacion_fisica=ubicacion,
+        estado=estado_inicial,
+        numero_precinto=precinto_final,
+        fecha_ultimo_precinto=fecha_precinto,
+        responsable_actual=request.user,
+    )
+
+    nuevos_items = [
+        PlantillaItemCarro(
+            carro=nuevo_carro,
+            medicamento=item.medicamento,
+            cantidad_requerida=item.cantidad_requerida,
+            cantidad_actual=item.cantidad_requerida if modo_stock == 'completo' else 0,
+            ubicacion_en_carro=item.ubicacion_en_carro,
+        )
+        for item in items_origen
+    ]
+    if nuevos_items:
+        PlantillaItemCarro.objects.bulk_create(nuevos_items)
+
+    registrar_auditoria(
+        request.user,
+        'Duplicación de Carro Clínico',
+        f'Carro: {nuevo_carro.nombre}',
+        valores_anteriores={
+            'carro_origen_id': carro_origen.pk,
+            'carro_origen': carro_origen.nombre,
+        },
+        valores_nuevos={
+            'carro_nuevo_id': nuevo_carro.pk,
+            'nombre': nuevo_carro.nombre,
+            'tipo': nuevo_carro.tipo,
+            'ubicacion_fisica': nuevo_carro.ubicacion_fisica,
+            'estado': nuevo_carro.estado,
+            'modo_stock': modo_stock,
+            'items_copiados': len(nuevos_items),
+            'precinto': precinto_final,
+        },
+    )
+    messages.success(
+        request,
+        f'Carro "{nuevo_carro.nombre}" duplicado correctamente desde "{carro_origen.nombre}" '
+        f'({len(nuevos_items)} ítem{"s" if len(nuevos_items) != 1 else ""} de dotación copiados).'
+    )
+    return redirect('carros_clinicos:carro_detalle', pk=nuevo_carro.pk)
 
 
 @rol_requerido(

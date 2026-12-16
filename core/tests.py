@@ -6211,3 +6211,194 @@ class AuditoriaIntegralQASeguridadTests(TestCase):
         self.client.post(reverse('core:escenario_reiniciar_completo', args=[esc_r.pk]))
         self.lote_vitrina_fefo.refresh_from_db()
         self.assertEqual(self.lote_vitrina_fefo.cantidad_actual, stock_antes)
+
+    def test_duplicar_carro_clinico_completo_vacio_y_rbac(self):
+        """
+        Verifica la duplicación de Carros Clínicos:
+        1) RBAC: Técnico y Clínico reciben HTTP 403 y no ven el botón Duplicar.
+        2) Duplicar Carro de Paro en modo 'completo' exige precinto, copia toda la plantilla
+           con stock completo y ubicaciones en cajón, no copia consumos históricos y audita.
+        3) Duplicar Carro de Paro en modo 'vacio' (Q.F.) crea carro incompleto sin precinto
+           y stock inicial en 0 para practicar reposición FEFO.
+        4) Duplicar Carro Unidosis funciona sin precinto y permite renombrar/eliminar la copia.
+        """
+        from carros_clinicos.models import CarroClinico, PlantillaItemCarro, ConsumoCarroClinico
+        from core.models import AuditoriaInmutable
+
+        carro_paro = CarroClinico.objects.create(
+            nombre='Carro de Paro Base QA',
+            tipo=CarroClinico.TipoCarro.PARO,
+            ubicacion_fisica='Box Reanimación 1',
+            estado=CarroClinico.EstadoCarro.INCOMPLETO,
+            numero_precinto='PREC-BASE-01',
+            responsable_actual=self.admin,
+        )
+        it1 = PlantillaItemCarro.objects.create(
+            carro=carro_paro,
+            medicamento=self.med_normal,
+            cantidad_requerida=10,
+            cantidad_actual=7,
+            ubicacion_en_carro='Cajón 1 - Reanimación',
+        )
+        PlantillaItemCarro.objects.create(
+            carro=carro_paro,
+            medicamento=self.med_ctrl,
+            cantidad_requerida=5,
+            cantidad_actual=5,
+            ubicacion_en_carro='Cajón 2 - Controlados',
+        )
+        ConsumoCarroClinico.objects.create(
+            carro=carro_paro,
+            item=it1,
+            personal_clinico=self.clinico,
+            cantidad_consumida=3,
+            motivo='Emergencia prueba origen',
+        )
+
+        url_dup = reverse('carros_clinicos:carro_duplicar', args=[carro_paro.pk])
+
+        # 1. RBAC: Técnico y Clínico -> 403 y sin botón en UI
+        for usr in (self.tecnico, self.clinico):
+            self.client.force_login(usr)
+            html_list = self.client.get(reverse('carros_clinicos:carro_list')).content.decode('utf-8')
+            self.assertNotIn('modalDuplicarCarroLista', html_list)
+            resp_403 = self.client.post(url_dup, {
+                'nombre': 'Intento No Autorizado',
+                'tipo': CarroClinico.TipoCarro.PARO,
+                'ubicacion_fisica': 'Box X',
+                'modo_stock': 'completo',
+                'numero_precinto': 'PREC-NO',
+            })
+            self.assertEqual(resp_403.status_code, 403)
+        self.assertFalse(CarroClinico.objects.filter(nombre='Intento No Autorizado').exists())
+
+        # 2. Admin: Carro de Paro modo 'completo' sin precinto es rechazado limpiamente
+        self.client.force_login(self.admin)
+        resp_sin_prec = self.client.post(url_dup, {
+            'nombre': 'Carro Paro Sin Precinto',
+            'tipo': CarroClinico.TipoCarro.PARO,
+            'ubicacion_fisica': 'Box Reanimación 2',
+            'modo_stock': 'completo',
+            'numero_precinto': '',
+        })
+        self.assertEqual(resp_sin_prec.status_code, 302)
+        self.assertFalse(CarroClinico.objects.filter(nombre='Carro Paro Sin Precinto').exists())
+
+        # 3. Admin: Duplicación exitosa de Carro de Paro (modo completo + precinto)
+        resp_ok = self.client.post(url_dup, {
+            'nombre': 'Carro de Paro N° 2 - Pediatría',
+            'tipo': CarroClinico.TipoCarro.PARO,
+            'ubicacion_fisica': 'Box Reanimación 2',
+            'modo_stock': 'completo',
+            'numero_precinto': 'PREC-2026-DUP-02',
+            'origen_vista': 'lista',
+        })
+        self.assertEqual(resp_ok.status_code, 302)
+        copia_paro = CarroClinico.objects.get(nombre='Carro de Paro N° 2 - Pediatría')
+        self.assertEqual(copia_paro.estado, CarroClinico.EstadoCarro.COMPLETO)
+        self.assertEqual(copia_paro.numero_precinto, 'PREC-2026-DUP-02')
+        self.assertEqual(copia_paro.ubicacion_fisica, 'Box Reanimación 2')
+        self.assertEqual(copia_paro.plantilla_items.count(), 2)
+        self.assertEqual(copia_paro.consumos.count(), 0)
+        self.assertEqual(copia_paro.reposiciones.count(), 0)
+
+        it_copia_1 = copia_paro.plantilla_items.get(medicamento=self.med_normal)
+        self.assertEqual(it_copia_1.cantidad_requerida, 10)
+        self.assertEqual(it_copia_1.cantidad_actual, 10)
+        self.assertEqual(it_copia_1.ubicacion_en_carro, 'Cajón 1 - Reanimación')
+
+        # Origen sigue intacto
+        it1.refresh_from_db()
+        self.assertEqual(it1.cantidad_actual, 7)
+        self.assertEqual(carro_paro.consumos.count(), 1)
+        self.assertTrue(
+            AuditoriaInmutable.objects.filter(
+                accion='Duplicación de Carro Clínico',
+                entidad_afectada='Carro: Carro de Paro N° 2 - Pediatría',
+            ).exists()
+        )
+
+        # 4. Q.F.: Duplicación en modo 'vacio' (stock 0, incompleto, sin precinto)
+        self.client.force_login(self.qf)
+        resp_vacio = self.client.post(url_dup, {
+            'nombre': 'Carro de Paro Taller Reposición',
+            'tipo': CarroClinico.TipoCarro.PARO,
+            'ubicacion_fisica': 'Sala Simulación B',
+            'modo_stock': 'vacio',
+            'numero_precinto': '',
+        })
+        self.assertEqual(resp_vacio.status_code, 302)
+        copia_vacia = CarroClinico.objects.get(nombre='Carro de Paro Taller Reposición')
+        self.assertEqual(copia_vacia.estado, CarroClinico.EstadoCarro.INCOMPLETO)
+        self.assertEqual(copia_vacia.numero_precinto, '')
+        self.assertEqual(copia_vacia.total_faltantes, 15)
+
+        # 5. Admin: Duplicación cambiando a tipo Unidosis (sin precinto) y luego renombrar + eliminar copia limpia
+        self.client.force_login(self.admin)
+        resp_uni = self.client.post(url_dup, {
+            'nombre': 'Carro Unidosis Clonado',
+            'tipo': CarroClinico.TipoCarro.UNIDOSIS,
+            'ubicacion_fisica': 'Box Procedimientos 3',
+            'modo_stock': 'completo',
+        })
+        self.assertEqual(resp_uni.status_code, 302)
+        copia_uni = CarroClinico.objects.get(nombre='Carro Unidosis Clonado')
+        self.assertEqual(copia_uni.estado, CarroClinico.EstadoCarro.COMPLETO)
+        self.assertEqual(copia_uni.numero_precinto, '')
+        self.assertEqual(copia_uni.plantilla_items.count(), 2)
+
+        # Renombrar y eliminar sin errores
+        self.client.post(reverse('carros_clinicos:carro_editar', args=[copia_uni.pk]), {
+            'nombre': 'Carro Unidosis Renombrado',
+            'tipo': CarroClinico.TipoCarro.UNIDOSIS,
+            'ubicacion_fisica': 'Box Procedimientos 4',
+        })
+        copia_uni.refresh_from_db()
+        self.assertEqual(copia_uni.nombre, 'Carro Unidosis Renombrado')
+
+        self.client.post(reverse('carros_clinicos:carro_eliminar', args=[copia_uni.pk]), {'modo': 'eliminar'})
+        self.assertFalse(CarroClinico.objects.filter(pk=copia_uni.pk).exists())
+
+    def test_tecnico_puede_eliminar_borrador_cenabast_pendiente(self):
+        """Técnico en Farmacia puede eliminar borradores CENABAST pendientes de visación Q.F., pero no órdenes ya aprobadas."""
+        from farmacia.models import DetalleOrdenAbastecimiento, Medicamento, OrdenAbastecimiento
+
+        med_ref = Medicamento.objects.filter(activo=True).first() or self.med_std
+        borrador = OrdenAbastecimiento.objects.create(
+            numero_orden='OC-TEST-BORRADOR-01',
+            solicitante=self.tecnico,
+            estado=OrdenAbastecimiento.EstadoOrden.PENDIENTE,
+        )
+        DetalleOrdenAbastecimiento.objects.create(
+            orden=borrador,
+            medicamento=med_ref,
+            cantidad_solicitada=4324466,
+        )
+        self.client.force_login(self.tecnico)
+
+        # El listado muestra botón directo para eliminar el borrador
+        resp_list = self.client.get(reverse('farmacia:orden_list'))
+        self.assertEqual(resp_list.status_code, 200)
+        self.assertContains(resp_list, 'name="accion" value="eliminar_orden"')
+
+        # Técnico elimina el borrador pendiente de firma Q.F. sin errores
+        resp_del = self.client.post(
+            reverse('farmacia:orden_detalle', args=[borrador.pk]),
+            {'accion': 'eliminar_orden'},
+        )
+        self.assertEqual(resp_del.status_code, 302)
+        self.assertFalse(OrdenAbastecimiento.objects.filter(pk=borrador.pk).exists())
+
+        # Orden ya aprobada (enviada) sigue protegida contra borrado por Técnico (403)
+        aprobada = OrdenAbastecimiento.objects.create(
+            numero_orden='OC-TEST-APROBADA-02',
+            solicitante=self.tecnico,
+            aprobador_qf=self.qf,
+            estado=OrdenAbastecimiento.EstadoOrden.ENVIADA,
+        )
+        resp_403 = self.client.post(
+            reverse('farmacia:orden_detalle', args=[aprobada.pk]),
+            {'accion': 'eliminar_orden'},
+        )
+        self.assertEqual(resp_403.status_code, 403)
+        self.assertTrue(OrdenAbastecimiento.objects.filter(pk=aprobada.pk).exists())

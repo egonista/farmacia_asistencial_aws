@@ -129,9 +129,22 @@
                         </td>
                         <td class="text-end whitespace-nowrap text-nowrap">
                             {% if o.estado == 'pendiente' %}
-                            <a href="{% url 'farmacia:orden_detalle' o.pk %}" class="btn btn-sm btn-cesfam">
-                                <i class="bi bi-pencil-square"></i>Revisar
-                            </a>
+                            <div class="d-inline-flex align-items-center gap-1">
+                                <a href="{% url 'farmacia:orden_detalle' o.pk %}" class="btn btn-sm btn-cesfam">
+                                    <i class="bi bi-pencil-square"></i>Revisar
+                                </a>
+                                <form method="post" action="{% url 'farmacia:orden_detalle' o.pk %}" class="m-0 d-inline"
+                                      data-confirm="¿Eliminar permanentemente el borrador {{ o.numero_orden }}?"
+                                      data-confirm-title="Eliminar borrador CENABAST"
+                                      data-confirm-btn="Sí, eliminar"
+                                      data-confirm-variant="danger">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="accion" value="eliminar_orden">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar borrador">
+                                        <i class="bi bi-trash3"></i>
+                                    </button>
+                                </form>
+                            </div>
                             {% elif o.estado == 'enviada' %}
                             <a href="{% url 'farmacia:orden_detalle' o.pk %}" class="btn btn-sm btn-dispensar" title="Registrar llegada de remesa e ingreso a Bodega">
                                 <i class="bi bi-box-arrow-in-down"></i>Recepcionar
@@ -218,10 +231,10 @@
                                 </select>
                             </div>
                             <div class="col-md-4">
-                                <div class="input-group">
+                                <div class="input-group flex-nowrap">
                                     <span class="input-group-text small">Cant.</span>
-                                    <input type="number" name="cantidad_solicitada" class="form-control" placeholder="Ej: 200" value="{% if preselected_med_id %}{{ cantidad_sugerida }}{% endif %}" min="1">
-                                    <span class="input-group-text small bg-light fw-semibold text-dark unidad-orden-lbl">Unidades</span>
+                                    <input type="number" name="cantidad_solicitada" class="form-control" style="min-width: 75px;" placeholder="Ej: 200" value="{% if preselected_med_id %}{{ cantidad_sugerida }}{% endif %}" min="1">
+                                    <span class="input-group-text small bg-light fw-semibold text-dark text-nowrap unidad-orden-lbl">Unidades</span>
                                 </div>
                             </div>
                             <div class="col-md-1 text-end">
@@ -288,22 +301,22 @@
                                         {% endfor %}
                                     </select>
                                 </div>
-                                <div class="col-md-3">
-                                    <label class="form-label small fw-bold">Stock Mínimo Alerta</label>
+                                <div class="col-md-2">
+                                    <label class="form-label small fw-bold">Stock Mínimo</label>
                                     <input type="number" name="nuevo_stock_minimo" class="form-control form-control-sm" value="100" min="1">
                                 </div>
-                                <div class="col-md-3">
+                                <div class="col-md-2">
                                     <label class="form-label small fw-bold">Stock Máximo</label>
                                     <input type="number" name="nuevo_stock_maximo" class="form-control form-control-sm" value="1500" min="1">
                                 </div>
-                                <div class="col-md-3">
+                                <div class="col-md-4">
                                     <label class="form-label small fw-bold text-primary">Cantidad a Pedir *</label>
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" name="nuevo_cantidad_solicitada" class="form-control border-primary fw-bold" placeholder="Ej: 500" min="1">
-                                        <span class="input-group-text bg-light fw-semibold" id="lblNuevoMedUnidad">Comprimidos</span>
+                                    <div class="input-group input-group-sm flex-nowrap">
+                                        <input type="number" name="nuevo_cantidad_solicitada" class="form-control border-primary fw-bold" style="min-width: 75px;" placeholder="Ej: 500" min="1">
+                                        <span class="input-group-text bg-light fw-semibold text-nowrap" id="lblNuevoMedUnidad">Comprimidos</span>
                                     </div>
                                 </div>
-                                <div class="col-md-3">
+                                <div class="col-md-4">
                                     <label class="form-label small fw-bold">Control Normativo (D.S. 404/405)</label>
                                     <select name="nuevo_tipo_control" class="form-select form-select-sm">
                                         {% for val, label in tipos_control %}

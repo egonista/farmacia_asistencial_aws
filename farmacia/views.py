@@ -276,7 +276,7 @@ def medicamento_list(request):
     categoria_id = request.GET.get('categoria', '')
     solo_quiebre = request.GET.get('quiebre', '')
 
-    medicamentos = Medicamento.objects.filter(activo=True).select_related('categoria')
+    medicamentos = Medicamento.objects.filter(activo=True).select_related('categoria').prefetch_related('lotes__ubicacion')
 
     if query:
         medicamentos = medicamentos.filter(
@@ -1370,7 +1370,7 @@ def orden_list(request):
         filtro = 'todas'
         ordenes = ordenes_base
 
-    todos_meds = list(Medicamento.objects.filter(activo=True).select_related('categoria'))
+    todos_meds = list(Medicamento.objects.filter(activo=True).select_related('categoria').prefetch_related('lotes__ubicacion'))
     medicamentos_quiebre = [m for m in todos_meds if m.en_quiebre]
     categorias = CategoriaMedicamento.objects.all()
 

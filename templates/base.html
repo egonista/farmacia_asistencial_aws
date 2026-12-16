@@ -15,7 +15,7 @@
     <!-- Google Fonts (Inter + Dancing Script para firmas cursivas) -->
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <!-- CSS Institucional INACAP + CESFAM -->
-    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261214clin3">
+    <link rel="stylesheet" href="{% static 'css/cesfam.css' %}?v=20261216clin5">
     <script>
     (function() {
         try {
@@ -57,7 +57,6 @@
                         <h1 class="h6 fw-bolder text-dark mb-0 text-nowrap topbar-main-title" style="letter-spacing: -0.02em;">
                             Farmacia Asistencial CESFAM
                         </h1>
-                        <span class="badge-simulacion-aps d-none d-xxl-inline-block">Red Atención Primaria</span>
                     </div>
                     <p class="text-muted mb-0 text-nowrap topbar-subtitle d-none d-xl-block" style="font-size: 0.73rem; font-weight: 500;">
                         Gestión Farmacéutica y Dispensación Gratuita
@@ -506,7 +505,7 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <!-- JS personalizado -->
-    <script src="{% static 'js/cesfam.js' %}?v=20261214clin3"></script>
+    <script src="{% static 'js/cesfam.js' %}?v=20261216clin5"></script>
     {% if user.is_authenticated %}
     <!-- Notificaciones en tiempo real de cambio de escenario docente -->
     <div id="simulacionLiveContainer"
@@ -599,7 +598,7 @@
             }
         }
 
-        pollTimer = setInterval(consultarEstadoSimulacion, 4000);
+        pollTimer = setInterval(consultarEstadoSimulacion, 12000);
     })();
     </script>
     <script>
