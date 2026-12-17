@@ -35,13 +35,26 @@
         {% if orden.estado == 'anulada' %}
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="text-danger fw-bold small"><i class="bi bi-slash-circle me-1"></i>Esta orden fue anulada y no admite recepción de stock.</span>
-            <form method="post" class="m-0">
-                {% csrf_token %}
-                <input type="hidden" name="accion" value="reabrir_edicion">
-                <button type="submit" class="btn btn-sm btn-outline-dark">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reabrir Borrador
-                </button>
-            </form>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <form method="post" class="m-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="reabrir_edicion">
+                    <button type="submit" class="btn btn-sm btn-outline-dark">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Reabrir Borrador
+                    </button>
+                </form>
+                <form method="post" class="m-0"
+                      data-confirm="¿Eliminar permanentemente la orden anulada {{ orden.numero_orden }}?"
+                      data-confirm-title="Eliminar orden anulada"
+                      data-confirm-btn="Sí, eliminar"
+                      data-confirm-variant="danger">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="eliminar_orden">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="bi bi-trash3 me-1"></i>Eliminar Orden
+                    </button>
+                </form>
+            </div>
         </div>
         {% else %}
         <div class="row g-2 align-items-stretch">

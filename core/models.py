@@ -4,7 +4,7 @@ Contiene: Usuario personalizado con RBAC, Paciente, Médico Prescriptor,
 Programas de Salud y configuraciones base.
 """
 from django.contrib.auth.models import AbstractUser
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -297,6 +297,16 @@ class MedicoPrescriptor(models.Model):
         super().save(*args, **kwargs)
 
 
+class AuditoriaInmutableQuerySet(models.QuerySet):
+    """Impide actualizaciones o eliminaciones masivas sobre la bitácora forense (append-only)."""
+
+    def update(self, **kwargs):
+        raise PermissionDenied('AuditoriaInmutable es de solo inserción (append-only) y no admite modificaciones.')
+
+    def delete(self):
+        raise PermissionDenied('AuditoriaInmutable es inmutable y no admite eliminación de registros.')
+
+
 class AuditoriaInmutable(models.Model):
     """
     Bitácora forense bajo patrón append-only almacenada en PostgreSQL (JSONB).
@@ -319,10 +329,20 @@ class AuditoriaInmutable(models.Model):
     valores_anteriores = models.JSONField(default=dict, blank=True, verbose_name='Valores anteriores (JSONB)')
     valores_nuevos = models.JSONField(default=dict, blank=True, verbose_name='Valores nuevos (JSONB)')
 
+    objects = AuditoriaInmutableQuerySet.as_manager()
+
     class Meta:
         verbose_name = 'Auditoría Inmutable'
         verbose_name_plural = 'Bitácora de Auditoría Inmutable'
         ordering = ['-timestamp']
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding and self.pk is not None:
+            raise PermissionDenied('Los registros de AuditoriaInmutable no pueden ser editados una vez persistidos.')
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionDenied('Los registros de AuditoriaInmutable no pueden ser eliminados.')
 
     def __str__(self):
         return f'[{self.timestamp.strftime("%d/%m/%Y %H:%M")}] {self.usuario_username}: {self.accion}'

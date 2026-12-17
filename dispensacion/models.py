@@ -99,8 +99,7 @@ class Receta(models.Model):
         Las recetas simples, retenidas y cheque tienen una vigencia máxima de 30 días desde su emisión.
         Las recetas crónicas respetan su fecha de vencimiento (hasta 180 días).
         """
-        from datetime import date
-        hoy = date.today()
+        hoy = timezone.localdate()
         if self.estado in (self.EstadoReceta.ANULADA, self.EstadoReceta.VENCIDA):
             return False
         if self.fecha_vencimiento < hoy:
@@ -113,8 +112,7 @@ class Receta(models.Model):
     @property
     def esta_vencida(self):
         """True si la receta caducó por fecha de vencimiento, plazo legal de 30 días o estado."""
-        from datetime import date
-        hoy = date.today()
+        hoy = timezone.localdate()
         if self.estado == self.EstadoReceta.VENCIDA:
             return True
         if self.estado in (self.EstadoReceta.ANULADA, self.EstadoReceta.DISPENSADA_TOTAL):

@@ -10,7 +10,13 @@ class LibroControladosAdmin(admin.ModelAdmin):
     list_display = ('folio', 'medicamento', 'tipo_movimiento', 'cantidad', 'saldo_anterior', 'saldo_posterior', 'quimico_responsable', 'verificacion_2fa', 'fecha_registro')
     list_filter = ('tipo_movimiento', 'verificacion_2fa', 'medicamento')
     search_fields = ('folio', 'medicamento__nombre_generico', 'paciente__rut')
-    readonly_fields = ('folio', 'fecha_registro')
+    readonly_fields = (
+        'folio', 'medicamento', 'lote', 'tipo_movimiento', 'cantidad',
+        'saldo_anterior', 'saldo_posterior', 'receta', 'paciente',
+        'quimico_responsable', 'verificacion_2fa', 'firma_qf',
+        'observaciones', 'fecha_registro',
+    )
+    actions = None
 
     def has_add_permission(self, request):
         return False

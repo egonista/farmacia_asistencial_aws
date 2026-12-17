@@ -208,7 +208,7 @@ class Medicamento(models.Model):
             activo=True,
             en_cuarentena=False,
             cantidad_actual__gt=0,
-            fecha_vencimiento__gt=date.today(),
+            fecha_vencimiento__gt=timezone.localdate(),
         )
         if ubicacion:
             qs = qs.filter(ubicacion=ubicacion)
@@ -307,12 +307,12 @@ class Lote(models.Model):
     @property
     def esta_vencido(self):
         """True si el lote ya venció."""
-        return self.fecha_vencimiento <= date.today()
+        return self.fecha_vencimiento <= timezone.localdate()
 
     @property
     def dias_para_vencer(self):
         """Días restantes hasta el vencimiento."""
-        return (self.fecha_vencimiento - date.today()).days
+        return (self.fecha_vencimiento - timezone.localdate()).days
 
     @property
     def alerta_vencimiento(self):

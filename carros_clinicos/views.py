@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 
 
 @rol_requerido('admin', 'quimico', 'tecnico', 'clinico')
-@transaction.atomic
 def carro_list(request):
     """Lista de carros clínicos y creación de nuevos carros."""
     if request.method == 'POST':
@@ -29,36 +28,37 @@ def carro_list(request):
                 roles_autorizados=('admin', 'quimico')
             )
         try:
-            nombre = request.POST.get('nombre', '').strip()
-            tipo = (request.POST.get('tipo') or CarroClinico.TipoCarro.PARO).strip()
-            if tipo not in dict(CarroClinico.TipoCarro.choices):
-                raise ValueError('El tipo de carro clínico seleccionado no es válido.')
-            ubicacion = request.POST.get('ubicacion_fisica', '').strip()
-            es_paro = tipo == CarroClinico.TipoCarro.PARO
-            precinto = request.POST.get('numero_precinto', '').strip() if es_paro else ''
-            if not nombre or not ubicacion:
-                raise ValueError('Debe indicar el nombre y la ubicación física del carro clínico.')
-            if es_paro and not precinto:
-                raise ValueError('El Carro de Paro requiere un número de precinto de seguridad inicial.')
+            with transaction.atomic():
+                nombre = request.POST.get('nombre', '').strip()
+                tipo = (request.POST.get('tipo') or CarroClinico.TipoCarro.PARO).strip()
+                if tipo not in dict(CarroClinico.TipoCarro.choices):
+                    raise ValueError('El tipo de carro clínico seleccionado no es válido.')
+                ubicacion = request.POST.get('ubicacion_fisica', '').strip()
+                es_paro = tipo == CarroClinico.TipoCarro.PARO
+                precinto = request.POST.get('numero_precinto', '').strip() if es_paro else ''
+                if not nombre or not ubicacion:
+                    raise ValueError('Debe indicar el nombre y la ubicación física del carro clínico.')
+                if es_paro and not precinto:
+                    raise ValueError('El Carro de Paro requiere un número de precinto de seguridad inicial.')
 
-            carro = CarroClinico.objects.create(
-                nombre=nombre,
-                tipo=tipo,
-                ubicacion_fisica=ubicacion,
-                estado=CarroClinico.EstadoCarro.SIN_DOTACION,
-                numero_precinto=precinto,
-                fecha_ultimo_precinto=timezone.now() if es_paro and precinto else None,
-                responsable_actual=request.user,
-            )
-            datos_aud = {'tipo': carro.tipo, 'ubicacion': carro.ubicacion_fisica}
-            if es_paro:
-                datos_aud['precinto'] = precinto
-            registrar_auditoria(
-                request.user,
-                'Alta de Carro Clínico',
-                f'Carro: {carro.nombre}',
-                valores_nuevos=datos_aud
-            )
+                carro = CarroClinico.objects.create(
+                    nombre=nombre,
+                    tipo=tipo,
+                    ubicacion_fisica=ubicacion,
+                    estado=CarroClinico.EstadoCarro.SIN_DOTACION,
+                    numero_precinto=precinto,
+                    fecha_ultimo_precinto=timezone.now() if es_paro and precinto else None,
+                    responsable_actual=request.user,
+                )
+                datos_aud = {'tipo': carro.tipo, 'ubicacion': carro.ubicacion_fisica}
+                if es_paro:
+                    datos_aud['precinto'] = precinto
+                registrar_auditoria(
+                    request.user,
+                    'Alta de Carro Clínico',
+                    f'Carro: {carro.nombre}',
+                    valores_nuevos=datos_aud
+                )
             messages.success(request, f'Carro "{carro.nombre}" creado correctamente.')
             return redirect('carros_clinicos:carro_detalle', pk=carro.pk)
         except ValueError as ve:
@@ -81,7 +81,6 @@ def carro_list(request):
 
 
 @rol_requerido('admin', 'quimico', 'tecnico', 'clinico')
-@transaction.atomic
 def carro_detalle(request, pk):
     """Detalle de un carro clínico con su dotación estandarizada."""
     carro = get_object_or_404(CarroClinico, pk=pk, activo=True)
@@ -96,57 +95,58 @@ def carro_detalle(request, pk):
         accion = request.POST.get('accion')
         if accion == 'agregar_item_plantilla':
             try:
-                med_raw = (request.POST.get('medicamento_id') or '').strip()
-                if not med_raw.isdigit():
-                    raise ValueError('Debe seleccionar un medicamento válido.')
-                med = get_object_or_404(Medicamento, pk=int(med_raw), activo=True)
-                try:
-                    cant_req = int(request.POST.get('cantidad_requerida', 5) or 5)
-                    cant_act_raw = request.POST.get('cantidad_actual', '')
-                    cant_act = int(cant_act_raw) if str(cant_act_raw).strip() != '' else cant_req
-                except (TypeError, ValueError):
-                    raise ValueError('Las cantidades deben ser números enteros válidos.')
-                ubic_carro = request.POST.get('ubicacion_en_carro', 'Cajón Principal').strip() or 'Cajón Principal'
+                with transaction.atomic():
+                    med_raw = (request.POST.get('medicamento_id') or '').strip()
+                    if not med_raw.isdigit():
+                        raise ValueError('Debe seleccionar un medicamento válido.')
+                    med = get_object_or_404(Medicamento, pk=int(med_raw), activo=True)
+                    try:
+                        cant_req = int(request.POST.get('cantidad_requerida', 5) or 5)
+                        cant_act_raw = request.POST.get('cantidad_actual', '')
+                        cant_act = int(cant_act_raw) if str(cant_act_raw).strip() != '' else cant_req
+                    except (TypeError, ValueError):
+                        raise ValueError('Las cantidades deben ser números enteros válidos.')
+                    ubic_carro = request.POST.get('ubicacion_en_carro', 'Cajón Principal').strip() or 'Cajón Principal'
 
-                if cant_req <= 0:
-                    raise ValueError('La cantidad requerida debe ser mayor a cero.')
-                if cant_act < 0 or cant_act > cant_req:
-                    raise ValueError('La cantidad actual inicial debe estar entre 0 y la cantidad requerida.')
+                    if cant_req <= 0:
+                        raise ValueError('La cantidad requerida debe ser mayor a cero.')
+                    if cant_act < 0 or cant_act > cant_req:
+                        raise ValueError('La cantidad actual inicial debe estar entre 0 y la cantidad requerida.')
 
-                item_p, created = PlantillaItemCarro.objects.get_or_create(
-                    carro=carro,
-                    medicamento=med,
-                    defaults={
-                        'cantidad_requerida': cant_req,
-                        'cantidad_actual': cant_act,
-                        'ubicacion_en_carro': ubic_carro,
-                    }
-                )
-                if not created:
-                    item_p.cantidad_requerida = cant_req
-                    item_p.cantidad_actual = cant_act
-                    item_p.ubicacion_en_carro = ubic_carro
-                    item_p.save()
+                    item_p, created = PlantillaItemCarro.objects.get_or_create(
+                        carro=carro,
+                        medicamento=med,
+                        defaults={
+                            'cantidad_requerida': cant_req,
+                            'cantidad_actual': cant_act,
+                            'ubicacion_en_carro': ubic_carro,
+                        }
+                    )
+                    if not created:
+                        item_p.cantidad_requerida = cant_req
+                        item_p.cantidad_actual = cant_act
+                        item_p.ubicacion_en_carro = ubic_carro
+                        item_p.save()
 
-                lote_fefo = med.lotes_fefo().first()
-                carro.estado = (
-                    CarroClinico.EstadoCarro.COMPLETO
-                    if carro.esta_completo
-                    else CarroClinico.EstadoCarro.INCOMPLETO
-                )
-                carro.save(update_fields=['estado'])
+                    lote_fefo = med.lotes_fefo().first()
+                    carro.estado = (
+                        CarroClinico.EstadoCarro.COMPLETO
+                        if carro.esta_completo
+                        else CarroClinico.EstadoCarro.INCOMPLETO
+                    )
+                    carro.save(update_fields=['estado'])
 
-                registrar_auditoria(
-                    request.user,
-                    'Alta de Ítem en Plantilla de Carro' if created else 'Actualización de Ítem en Plantilla de Carro',
-                    f'{carro.nombre} — {med.nombre_generico}',
-                    valores_nuevos={
-                        'ubicacion_en_carro': ubic_carro,
-                        'cantidad_requerida': cant_req,
-                        'cantidad_actual': cant_act,
-                        'lote_fefo_asignado': lote_fefo.numero_lote if lote_fefo else None,
-                    }
-                )
+                    registrar_auditoria(
+                        request.user,
+                        'Alta de Ítem en Plantilla de Carro' if created else 'Actualización de Ítem en Plantilla de Carro',
+                        f'{carro.nombre} — {med.nombre_generico}',
+                        valores_nuevos={
+                            'ubicacion_en_carro': ubic_carro,
+                            'cantidad_requerida': cant_req,
+                            'cantidad_actual': cant_act,
+                            'lote_fefo_asignado': lote_fefo.numero_lote if lote_fefo else None,
+                        }
+                    )
                 lote_txt = f' (Lote FEFO asignado: {lote_fefo.numero_lote})' if lote_fefo else ' (sin stock FEFO vigente en farmacia)'
                 messages.success(request, f'Ítem {med.nombre_generico} guardado en la plantilla del carro{lote_txt}.')
             except ValueError as ve:
@@ -416,7 +416,6 @@ def carro_eliminar(request, pk):
     'admin', 'quimico',
     motivo='Solo el Administrador y el Químico Farmacéutico pueden editar ítems de la plantilla canónica de un carro.'
 )
-@transaction.atomic
 def item_plantilla_editar(request, pk, item_pk):
     """Edita la cantidad requerida y ubicación en cajón de un ítem de la plantilla del carro."""
     carro = get_object_or_404(CarroClinico, pk=pk, activo=True)
@@ -425,37 +424,38 @@ def item_plantilla_editar(request, pk, item_pk):
         return redirect('carros_clinicos:carro_detalle', pk=carro.pk)
 
     try:
-        nueva_req = int(request.POST.get('cantidad_requerida', item.cantidad_requerida) or 0)
-        if nueva_req <= 0:
-            raise ValueError('La cantidad requerida debe ser mayor a cero.')
-        nueva_ubic = request.POST.get('ubicacion_en_carro', item.ubicacion_en_carro).strip() or item.ubicacion_en_carro
+        with transaction.atomic():
+            nueva_req = int(request.POST.get('cantidad_requerida', item.cantidad_requerida) or 0)
+            if nueva_req <= 0:
+                raise ValueError('La cantidad requerida debe ser mayor a cero.')
+            nueva_ubic = request.POST.get('ubicacion_en_carro', item.ubicacion_en_carro).strip() or item.ubicacion_en_carro
 
-        anteriores = {
-            'cantidad_requerida': item.cantidad_requerida,
-            'ubicacion_en_carro': item.ubicacion_en_carro,
-        }
-        item.cantidad_requerida = nueva_req
-        item.ubicacion_en_carro = nueva_ubic
-        item.save(update_fields=['cantidad_requerida', 'ubicacion_en_carro'])
-
-        carro.estado = (
-            CarroClinico.EstadoCarro.COMPLETO
-            if carro.esta_completo
-            else CarroClinico.EstadoCarro.INCOMPLETO
-        )
-        carro.save(update_fields=['estado'])
-
-        registrar_auditoria(
-            request.user,
-            'Edición de Ítem en Plantilla de Carro',
-            f'{carro.nombre} — {item.medicamento.nombre_generico}',
-            valores_anteriores=anteriores,
-            valores_nuevos={
+            anteriores = {
                 'cantidad_requerida': item.cantidad_requerida,
                 'ubicacion_en_carro': item.ubicacion_en_carro,
-                'estado_carro': carro.estado,
-            },
-        )
+            }
+            item.cantidad_requerida = nueva_req
+            item.ubicacion_en_carro = nueva_ubic
+            item.save(update_fields=['cantidad_requerida', 'ubicacion_en_carro'])
+
+            carro.estado = (
+                CarroClinico.EstadoCarro.COMPLETO
+                if carro.esta_completo
+                else CarroClinico.EstadoCarro.INCOMPLETO
+            )
+            carro.save(update_fields=['estado'])
+
+            registrar_auditoria(
+                request.user,
+                'Edición de Ítem en Plantilla de Carro',
+                f'{carro.nombre} — {item.medicamento.nombre_generico}',
+                valores_anteriores=anteriores,
+                valores_nuevos={
+                    'cantidad_requerida': item.cantidad_requerida,
+                    'ubicacion_en_carro': item.ubicacion_en_carro,
+                    'estado_carro': carro.estado,
+                },
+            )
         messages.success(
             request,
             f'Plantilla de {item.medicamento.nombre_generico} actualizada (Requerido: {item.cantidad_requerida}).'

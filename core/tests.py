@@ -6040,7 +6040,7 @@ class AuditoriaIntegralQASeguridadTests(TestCase):
         self.assertIn('Guía Docente', html_esc)
         self.assertIn('id="modalGuiaDocente"', html_esc)
         self.assertIn('Importar estudiantes de su sección', html_esc)
-        self.assertIn('sincronizan automáticamente cada 4 segundos', html_esc)
+        self.assertIn('sincronizan automáticamente', html_esc)
         self.assertIn('Reiniciar el escenario en 1 clic', html_esc)
 
     def test_banners_opcionales_traspaso_dispensacion_y_correcciones_auditoria(self):

@@ -37,7 +37,7 @@ def _parse_date(val):
     if isinstance(val, date):
         return val
     if not val:
-        return date.today()
+        return timezone.localdate()
     return datetime.strptime(str(val), '%Y-%m-%d').date()
 
 
@@ -76,7 +76,7 @@ def _construir_contexto_documento_receta(receta, incluir_lotes=False):
             'lote_sugerido': lote_sugerido,
         })
 
-    hoy = date.today()
+    hoy = timezone.localdate()
     fn = receta.paciente.fecha_nacimiento
     edad_paciente = hoy.year - fn.year - ((hoy.month, hoy.day) < (fn.month, fn.day)) if fn else None
 
@@ -208,7 +208,7 @@ def receta_crear(request):
                 if f_venc < f_emision:
                     raise ValueError('La fecha de vencimiento no puede ser anterior a la fecha de emisión de la receta.')
 
-                if tipo != Receta.TipoReceta.CRONICA and (date.today() - f_emision).days > 30:
+                if tipo != Receta.TipoReceta.CRONICA and (timezone.localdate() - f_emision).days > 30:
                     raise ValueError('No se puede registrar una receta emitida hace más de 30 días, ya que su vigencia se encuentra expirada.')
 
                 medicamento_ids = request.POST.getlist('medicamento_id') or request.POST.getlist('medicamento')
@@ -535,7 +535,7 @@ def autorizar_receta_qf(request, pk):
         if request.user.pin_seguridad:
             from django.contrib.auth.hashers import check_password
             pin_valido = check_password(pin, request.user.pin_seguridad)
-        elif request.user.totp_secret:
+        if not pin_valido and request.user.totp_secret:
             import pyotp
             pin_valido = pyotp.TOTP(request.user.totp_secret).verify(pin)
     if not pin_valido:
@@ -630,7 +630,7 @@ def dispensar(request):
             Q(numero_receta__icontains=q)
         )
 
-    hoy = date.today()
+    hoy = timezone.localdate()
     todas_items = []
     listas_items = []
     pendientes_qf_items = []
@@ -833,7 +833,7 @@ def dispensar_receta(request, receta_pk):
                     if request.user.pin_seguridad:
                         from django.contrib.auth.hashers import check_password
                         pin_valido = check_password(pin_qf, request.user.pin_seguridad)
-                    elif request.user.totp_secret:
+                    if not pin_valido and request.user.totp_secret:
                         import pyotp
                         pin_valido = pyotp.TOTP(request.user.totp_secret).verify(pin_qf)
                 if not pin_valido:

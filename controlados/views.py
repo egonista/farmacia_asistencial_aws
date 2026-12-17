@@ -85,18 +85,19 @@ def registro_controlado(request):
         pin_ingresado = request.POST.get('pin_2fa', '').strip()
         pin_valido = False
 
-        if request.user.pin_seguridad:
-            from django.contrib.auth.hashers import check_password
-            pin_valido = bool(pin_ingresado) and check_password(pin_ingresado, request.user.pin_seguridad)
-        elif request.user.totp_secret:
-            totp = pyotp.TOTP(request.user.totp_secret)
-            pin_valido = bool(pin_ingresado) and totp.verify(pin_ingresado)
-        else:
+        if not request.user.pin_seguridad and not request.user.totp_secret:
             messages.error(
                 request,
                 'Su cuenta Q.F. no tiene un PIN de seguridad configurado. Solicite al Administrador definirlo en Gestión de Usuarios.'
             )
             return redirect('controlados:libro')
+
+        if pin_ingresado and request.user.pin_seguridad:
+            from django.contrib.auth.hashers import check_password
+            pin_valido = check_password(pin_ingresado, request.user.pin_seguridad)
+        if not pin_valido and pin_ingresado and request.user.totp_secret:
+            totp = pyotp.TOTP(request.user.totp_secret)
+            pin_valido = totp.verify(pin_ingresado)
 
         if not pin_valido:
             messages.error(request, 'El código o PIN de autorización ingresado es incorrecto. Operación cancelada.')
@@ -229,7 +230,7 @@ def verificar_2fa(request):
     if pin and request.user.pin_seguridad:
         from django.contrib.auth.hashers import check_password
         valido = check_password(pin, request.user.pin_seguridad)
-    elif pin and request.user.totp_secret:
+    if not valido and pin and request.user.totp_secret:
         totp = pyotp.TOTP(request.user.totp_secret)
         valido = totp.verify(pin)
 

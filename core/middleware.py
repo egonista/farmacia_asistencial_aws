@@ -55,33 +55,38 @@ class AuditMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        response = self.get_response(request)
-        # Solo auditar métodos de escritura válidos (los 403/errores de permisos ya los audita denegar_acceso)
-        if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.user.is_authenticated and response.status_code < 400:
-            try:
-                from core.models import AuditoriaInmutable
-                entidad = request.path.strip('/').split('/')[0] if request.path.strip('/') else 'dashboard'
-                AuditoriaInmutable.objects.create(
-                    ip_origen=self._get_client_ip(request),
-                    usuario=request.user,
-                    usuario_username=request.user.username,
-                    rol=getattr(request.user, 'rol', 'desconocido'),
-                    accion=f'{request.method} {request.path}',
-                    entidad_afectada=entidad,
-                    valores_anteriores={},
-                    valores_nuevos={'ruta': request.path, 'metodo': request.method},
-                )
-            except Exception as e:
-                logger.warning(f'Error al registrar auditoría middleware: {e}')
-        return response
+        from core.utils import obtener_ip_cliente, set_current_request_ip, reset_current_request_ip
+
+        ip_cliente = obtener_ip_cliente(request)
+        token = set_current_request_ip(ip_cliente)
+        try:
+            response = self.get_response(request)
+            # Solo auditar métodos de escritura válidos (los 403/errores de permisos ya los audita denegar_acceso)
+            if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.user.is_authenticated and response.status_code < 400:
+                try:
+                    from core.models import AuditoriaInmutable
+                    entidad = request.path.strip('/').split('/')[0] if request.path.strip('/') else 'dashboard'
+                    AuditoriaInmutable.objects.create(
+                        ip_origen=ip_cliente,
+                        usuario=request.user,
+                        usuario_username=request.user.username,
+                        rol=getattr(request.user, 'rol', 'desconocido'),
+                        accion=f'{request.method} {request.path}',
+                        entidad_afectada=entidad,
+                        valores_anteriores={},
+                        valores_nuevos={'ruta': request.path, 'metodo': request.method},
+                    )
+                except Exception as e:
+                    logger.warning(f'Error al registrar auditoría middleware: {e}')
+            return response
+        finally:
+            reset_current_request_ip(token)
 
     @staticmethod
     def _get_client_ip(request):
         """Obtiene la IP del cliente desde el request."""
-        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-        if x_forwarded_for:
-            return x_forwarded_for.split(',')[0].strip()
-        return request.META.get('REMOTE_ADDR', '127.0.0.1')
+        from core.utils import obtener_ip_cliente
+        return obtener_ip_cliente(request)
 
 
 class CustomErrorPagesMiddleware:

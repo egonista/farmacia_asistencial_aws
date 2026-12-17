@@ -7,11 +7,41 @@ import hashlib
 import logging
 import os
 import re
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from cryptography.fernet import Fernet, InvalidToken
 
 logger = logging.getLogger(__name__)
+
+_current_request_ip: ContextVar[str] = ContextVar('cesfam_current_request_ip', default='127.0.0.1')
+
+
+def obtener_ip_cliente(request) -> str:
+    """Obtiene la IP real del cliente respetando X-Forwarded-For (Nginx / AWS)."""
+    if request is None:
+        return get_current_request_ip()
+    x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if x_forwarded_for:
+        primera = x_forwarded_for.split(',')[0].strip()
+        if primera:
+            return primera[:45]
+    return (request.META.get('REMOTE_ADDR') or '127.0.0.1')[:45]
+
+
+def set_current_request_ip(ip: str):
+    """Guarda en contexto la IP del request actual para auditoría inmutable."""
+    return _current_request_ip.set((ip or '127.0.0.1')[:45])
+
+
+def reset_current_request_ip(token):
+    """Restaura la IP de contexto al finalizar el request."""
+    _current_request_ip.reset(token)
+
+
+def get_current_request_ip() -> str:
+    """Retorna la IP del request activo (o 127.0.0.1 fuera de ciclo HTTP)."""
+    return _current_request_ip.get() or '127.0.0.1'
 
 
 # ============================================================
@@ -185,11 +215,12 @@ def descifrar_dato_seguro(valor, clave: bytes = None):
 # AUDITORÍA INMUTABLE (PostgreSQL JSONB + Respaldo Opcional)
 # ============================================================
 
-def registrar_auditoria(usuario, accion, entidad, valores_anteriores=None, valores_nuevos=None, ip='127.0.0.1'):
+def registrar_auditoria(usuario, accion, entidad, valores_anteriores=None, valores_nuevos=None, ip=None):
     """
     Registra un evento de auditoría inmutable en PostgreSQL (tabla core_auditoriainmutable con JSONB).
     Patrón append-only: los registros nunca se modifican ni eliminan.
     """
+    ip_efectiva = (ip or get_current_request_ip() or '127.0.0.1')[:45]
     user_obj = usuario if hasattr(usuario, 'id') and getattr(usuario, 'id', None) else None
     username_str = getattr(usuario, 'username', str(usuario))
     rol_str = getattr(usuario, 'rol', 'sistema')
@@ -198,7 +229,7 @@ def registrar_auditoria(usuario, accion, entidad, valores_anteriores=None, valor
     try:
         from core.models import AuditoriaInmutable
         AuditoriaInmutable.objects.create(
-            ip_origen=ip,
+            ip_origen=ip_efectiva,
             usuario=user_obj,
             usuario_username=username_str,
             rol=rol_str,
@@ -220,7 +251,7 @@ def registrar_auditoria(usuario, accion, entidad, valores_anteriores=None, valor
             if db is not None:
                 db.auditoria_inmutable.insert_one({
                     'timestamp': datetime.now(timezone.utc).isoformat(),
-                    'ip_origen': ip,
+                    'ip_origen': ip_efectiva,
                     'usuario_id': user_obj.id if user_obj else 0,
                     'usuario_username': username_str,
                     'rol': rol_str,
@@ -275,11 +306,11 @@ def registrar_auditoria_libro_controlados(usuario, registro, origen):
 # ============================================================
 
 def dias_hasta_vencimiento(fecha_vencimiento):
-    """Calcula los días restantes hasta la fecha de vencimiento."""
-    from datetime import date
+    """Calcula los días restantes hasta la fecha de vencimiento (hora local Chile)."""
+    from django.utils import timezone as dj_tz
     if isinstance(fecha_vencimiento, datetime):
         fecha_vencimiento = fecha_vencimiento.date()
-    return (fecha_vencimiento - date.today()).days
+    return (fecha_vencimiento - dj_tz.localdate()).days
 
 
 def limpiar_firma_base64(raw_data, max_len=240000):

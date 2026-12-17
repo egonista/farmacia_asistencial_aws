@@ -2692,7 +2692,8 @@ class Command(BaseCommand):
             # 4) Revertir dispensaciones previas de las recetas REC-DEF-* si ya se ensayaron y renovar fechas a HOY
             def_ids = [r.pk for r in [rec_def_1, rec_def_2, rec_def_3, rec_def_4, rec_def_5, rec_def_6, rec_def_7, rec_def_8]]
             CuotaGES.objects.filter(dispensacion__receta_id__in=def_ids).delete()
-            LibroControlados.objects.filter(receta_id__in=def_ids).delete()
+            with LibroControlados.permitir_reinicio_docente():
+                LibroControlados.objects.filter(receta_id__in=def_ids).delete()
             Dispensacion.objects.filter(receta_id__in=def_ids).delete()
             # 5) Activar escenario de Defensa y disparar sus incidencias limpias (quiebre Salbutamol + FEFO 12d/vencido)
             EscenarioSimulacion.objects.exclude(pk=esc_defensa.pk).update(activo=False)

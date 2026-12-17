@@ -123,7 +123,7 @@
                         </thead>
                         <tbody>
                         {% for l in lotes_todos %}
-                        <tr data-vencido="{{ l.esta_vencido|yesno:'true,false' }}" class="{% if l.en_cuarentena or not l.activo %}table-secondary text-muted{% elif l.esta_vencido %}table-danger{% elif l.pk == lotes_fefo.first.pk %}table-success{% endif %}">
+                        <tr data-vencido="{{ l.esta_vencido|yesno:'true,false' }}" class="{% if l.en_cuarentena or not l.activo %}table-secondary text-muted{% elif l.esta_vencido %}table-danger{% elif l.pk == primer_lote_fefo_id %}table-success{% endif %}">
                             <td><code class="fw-bold">{{ l.numero_lote }}</code></td>
                             <td class="small">{{ l.ubicacion.nombre }}</td>
                             <td class="fw-bolder text-nowrap">{{ l.cantidad_actual }} <small class="text-muted fw-normal">/ {{ l.cantidad_inicial }} {{ medicamento.unidad_medida_plural }}</small></td>
@@ -131,7 +131,7 @@
                             <td class="small fw-bold">{{ l.dias_para_vencer }}d</td>
                             <td><span class="badge badge-{{ l.alerta_vencimiento }}">{{ l.alerta_vencimiento|upper }}</span></td>
                             <td>
-                                {% if not l.esta_vencido and l.cantidad_actual > 0 and l.pk == lotes_fefo.first.pk %}
+                                {% if not l.esta_vencido and l.cantidad_actual > 0 and l.pk == primer_lote_fefo_id %}
                                 <span class="fefo-indicator fefo-first">✓ 1° FEFO</span>
                                 {% elif l.esta_vencido %}
                                 <span class="fefo-indicator fefo-blocked">⛔ Vencido</span>
@@ -202,6 +202,7 @@
     </div>
 </div>
 
+{% if user.rol == 'admin' or user.rol == 'quimico' %}
 <!-- Modal Editar Ficha del Medicamento -->
 <div class="modal fade" id="modalEditarMedicamento" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
@@ -247,11 +248,13 @@
                             <label class="form-label fw-bold">Stock Máximo</label>
                             <input type="number" name="stock_maximo" class="form-control" value="{{ medicamento.stock_maximo }}" min="1" required>
                         </div>
-                        <div class="col-md-4 d-flex align-items-end">
-                            <div class="form-check mb-2">
-                                <input type="checkbox" name="es_controlado" class="form-check-input" id="chkEditCtrl" {% if medicamento.es_controlado %}checked{% endif %}>
-                                <label class="form-check-label fw-bold text-danger" for="chkEditCtrl">Medicamento Controlado</label>
-                            </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-bold">Control Normativo (ISP)</label>
+                            <select name="tipo_control" class="form-select">
+                                {% for val, label in tipos_control %}
+                                <option value="{{ val }}" {% if medicamento.tipo_control == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
                     </div>
                 </div>
@@ -263,4 +266,5 @@
         </div>
     </div>
 </div>
+{% endif %}
 {% endblock %}

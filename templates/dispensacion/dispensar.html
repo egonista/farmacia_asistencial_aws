@@ -257,43 +257,6 @@
                             </a>
                         </div>
                         {% endif %}
-
-                        {% if user.rol == 'quimico' and item.requiere_qf %}
-                        <!-- Modal Autorización Q.F. para habilitar entrega al Técnico -->
-                        <div class="modal fade text-start" id="modalAutorizarQF{{ r.pk }}" tabindex="-1" aria-hidden="true">
-                            <div class="modal-dialog">
-                                <div class="modal-content">
-                                    <div class="modal-header bg-danger text-white">
-                                        <h5 class="modal-title"><i class="bi bi-shield-lock-fill me-2"></i>Autorización Q.F. — {{ r.numero_receta }}</h5>
-                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                    </div>
-                                    <form method="post" action="{% url 'dispensacion:autorizar_receta_qf' r.pk %}">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="next" value="{% url 'dispensacion:dispensar' %}?filtro=listas">
-                                        <div class="modal-body text-wrap">
-                                            <p class="small mb-3">
-                                                Al firmar la receta controlada <strong>{{ r.numero_receta }}</strong> de <strong>{{ r.paciente.nombre_completo }}</strong>, quedará autorizada para ser entregada en ventanilla por el Técnico en Farmacia.
-                                            </p>
-                                            <div class="mb-3">
-                                                <label class="form-label fw-bold small">PIN de seguridad</label>
-                                                <div class="input-group">
-                                                    <input type="password" name="pin_qf" class="form-control" placeholder="Ingrese su PIN personal" autocomplete="off" required autofocus>
-                                                    <button type="button" class="btn btn-outline-secondary" data-toggle-secret aria-label="Mostrar PIN" aria-pressed="false" title="Mostrar u ocultar PIN">
-                                                        <i class="bi bi-eye" aria-hidden="true"></i>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Químico Farmacéutico" firmante=user.get_full_name|default:user.username requerido=True altura="115" %}
-                                        </div>
-                                        <div class="modal-footer">
-                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                            <button type="submit" class="btn btn-danger fw-bold"><i class="bi bi-check-circle me-1"></i>Firmar y Habilitar</button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-                        {% endif %}
                     </td>
                 </tr>
                 {% endwith %}
@@ -320,6 +283,48 @@
         </div>
     </div>
 </div>
+{% if user.rol == 'quimico' %}
+{% for item in recetas %}
+{% if item.requiere_qf %}
+{% with r=item.receta %}
+<!-- Modal Autorización Q.F. fuera de .table-responsive para evitar recortes en Bootstrap 5 -->
+<div class="modal fade text-start" id="modalAutorizarQF{{ r.pk }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="bi bi-shield-lock-fill me-2"></i>Autorización Q.F. — {{ r.numero_receta }}</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'dispensacion:autorizar_receta_qf' r.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'dispensacion:dispensar' %}?filtro=listas">
+                <div class="modal-body text-wrap">
+                    <p class="small mb-3">
+                        Al firmar la receta controlada <strong>{{ r.numero_receta }}</strong> de <strong>{{ r.paciente.nombre_completo }}</strong>, quedará autorizada para ser entregada en ventanilla por el Técnico en Farmacia.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">PIN de seguridad</label>
+                        <div class="input-group">
+                            <input type="password" name="pin_qf" class="form-control" placeholder="Ingrese su PIN personal" autocomplete="off" required>
+                            <button type="button" class="btn btn-outline-secondary" data-toggle-secret aria-label="Mostrar PIN" aria-pressed="false" title="Mostrar u ocultar PIN">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    {% include 'includes/_firma_pad.html' with titulo="Firma Manuscrita del Químico Farmacéutico" firmante=user.get_full_name|default:user.username requerido=True altura="115" %}
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger fw-bold"><i class="bi bi-check-circle me-1"></i>Firmar y Habilitar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endwith %}
+{% endif %}
+{% endfor %}
+{% endif %}
 </div>
 
 <!-- Modal: Ingresar Receta Física Traída por el Paciente en Ventanilla y Pasar a Entregar -->
@@ -425,5 +430,11 @@ function agregarFilaVentanilla() {
     clon.querySelector('select').value = '';
     cont.appendChild(clon);
 }
+document.addEventListener('shown.bs.modal', function(ev) {
+    if (ev.target && ev.target.id && ev.target.id.startsWith('modalAutorizarQF')) {
+        const pinInput = ev.target.querySelector('input[name="pin_qf"]');
+        if (pinInput) pinInput.focus();
+    }
+});
 </script>
 {% endblock %}

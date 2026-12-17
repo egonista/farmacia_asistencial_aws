@@ -8,7 +8,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import render
 
-from core.utils import registrar_auditoria
+from core.utils import obtener_ip_cliente, registrar_auditoria
 
 
 def denegar_acceso(request, motivo='Su perfil de usuario no tiene permisos para acceder a esta sección o ejecutar esta operación.', roles_autorizados=None):
@@ -26,7 +26,8 @@ def denegar_acceso(request, motivo='Su perfil de usuario no tiene permisos para 
                     'rol_actual': request.user.rol,
                     'motivo': motivo,
                     'roles_autorizados': list(roles_autorizados) if roles_autorizados else [],
-                }
+                },
+                ip=obtener_ip_cliente(request),
             )
         except Exception:
             pass

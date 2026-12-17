@@ -140,7 +140,7 @@ def inscripcion_list(request):
 )
 def inscripcion_crear(request):
     """Acredita a un paciente en una patología GES o renueva una inscripción existente."""
-    hoy = date.today()
+    hoy = timezone.localdate()
     paciente_id = (request.POST.get('paciente_id') or '').strip()
     patologia_id = (request.POST.get('patologia_id') or '').strip()
 
@@ -208,7 +208,7 @@ def inscripcion_crear(request):
 )
 def inscripcion_detalle(request, pk):
     """Detalle de inscripción GES con vigencia, canasta oficial, saldo e historial de cuotas."""
-    hoy = date.today()
+    hoy = timezone.localdate()
     inscripcion = get_object_or_404(
         InscripcionGES.objects.select_related('paciente', 'patologia'),
         pk=pk,

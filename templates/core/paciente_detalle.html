@@ -178,6 +178,7 @@
     </div>
 </div>
 
+{% if user.rol == 'admin' or user.rol == 'quimico' %}
 <!-- Modal Editar Datos del Paciente -->
 <div class="modal fade" id="modalEditarPaciente" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
@@ -277,6 +278,7 @@
         </div>
     </div>
 </div>
+{% endif %}
 {% endblock %}
 {% block extra_js %}
 {% if abrir_editar and user.rol == 'admin' or abrir_editar and user.rol == 'quimico' %}

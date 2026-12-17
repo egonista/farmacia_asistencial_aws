@@ -142,43 +142,18 @@
                             <span class="badge bg-secondary">Retirado ({{ l.fecha_cuarentena|date:"d/m/Y" }})</span>
                             {% elif l.esta_vencido %}
                                 {% if user.rol == 'admin' or user.rol == 'quimico' %}
-                                <button type="button" class="btn btn-sm btn-soft-danger"
+                                <button type="button" class="btn btn-sm btn-soft-danger btn-abrir-cuarentena-lote"
                                         data-bs-toggle="modal"
-                                        data-bs-target="#modalCuarentena{{ l.pk }}"
+                                        data-bs-target="#modalCuarentenaLote"
+                                        data-action-url="{% url 'farmacia:lote_cuarentena' l.pk %}"
+                                        data-lote="{{ l.numero_lote }}"
+                                        data-medicamento="{{ l.medicamento.nombre_generico }}"
+                                        data-cantidad="{{ l.cantidad_actual }} {{ l.medicamento.unidad_medida_plural }}"
+                                        data-ubicacion="{{ l.ubicacion.nombre }}"
+                                        data-vencimiento="{{ l.fecha_vencimiento|date:'d/m/Y' }}"
                                         title="Retirar y dar de baja a cuarentena">
                                     <i class="bi bi-trash3-fill"></i>Dar de Baja
                                 </button>
-                                <!-- Modal Confirmar Baja a Cuarentena -->
-                                <div class="modal fade text-start" id="modalCuarentena{{ l.pk }}" tabindex="-1" aria-hidden="true">
-                                    <div class="modal-dialog">
-                                        <div class="modal-content">
-                                            <div class="modal-header bg-danger text-white">
-                                                <h5 class="modal-title"><i class="bi bi-shield-exclamation me-2"></i>Retiro y Baja a Cuarentena</h5>
-                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                            </div>
-                                            <form method="post" action="{% url 'farmacia:lote_cuarentena' l.pk %}">
-                                                {% csrf_token %}
-                                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                                <div class="modal-body">
-                                                    <p class="small mb-2">
-                                                        Se retirará el lote vencido <strong>{{ l.numero_lote }}</strong> (<strong>{{ l.medicamento.nombre_generico }}</strong> — {{ l.cantidad_actual }} {{ l.medicamento.unidad_medida_plural }}) desde <strong>{{ l.ubicacion.nombre }}</strong> para trasladarlo a <strong>Cuarentena / Baja por Vencimiento</strong>.
-                                                    </p>
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold small">Motivo / N° Acta de Merma</label>
-                                                        <input type="text" name="motivo" class="form-control" required
-                                                               value="Baja por vencimiento ({{ l.fecha_vencimiento|date:'d/m/Y' }}) — Retiro físico de {{ l.ubicacion.nombre }}">
-                                                    </div>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                                    <button type="submit" class="btn btn-danger fw-bold">
-                                                        <i class="bi bi-check-lg me-1"></i>Confirmar Baja a Cuarentena
-                                                    </button>
-                                                </div>
-                                            </form>
-                                        </div>
-                                    </div>
-                                </div>
                                 {% else %}
                                 <span class="badge bg-dark" title="Solo el Químico Farmacéutico puede dar de baja lotes vencidos">
                                     <i class="bi bi-lock-fill me-1"></i>Bloqueado (Baja por Q.F.)
@@ -228,6 +203,37 @@
     </div>
 
 {% if user.rol == 'admin' or user.rol == 'quimico' %}
+<!-- Modal Reutilizable: Retiro y Baja a Cuarentena (fuera de .table-responsive) -->
+<div class="modal fade text-start" id="modalCuarentenaLote" tabindex="-1" aria-labelledby="modalCuarentenaLoteLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="modalCuarentenaLoteLabel"><i class="bi bi-shield-exclamation me-2"></i>Retiro y Baja a Cuarentena</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form method="post" id="formCuarentenaLote" action="">
+                {% csrf_token %}
+                <input type="hidden" name="next" id="cuarentenaNextUrl" value="{{ request.get_full_path }}">
+                <div class="modal-body text-wrap">
+                    <p class="small mb-2">
+                        Se retirará el lote vencido <strong id="cuarentenaLoteCod">—</strong> (<strong id="cuarentenaMedNombre">—</strong> — <span id="cuarentenaCantidad">—</span>) desde <strong id="cuarentenaUbicacion">—</strong> para trasladarlo a <strong>Cuarentena / Baja por Vencimiento</strong>.
+                    </p>
+                    <div class="mb-3">
+                        <label for="cuarentenaMotivoInput" class="form-label fw-bold small">Motivo / N° Acta de Merma</label>
+                        <input type="text" name="motivo" id="cuarentenaMotivoInput" class="form-control" required value="">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger fw-bold">
+                        <i class="bi bi-check-lg me-1"></i>Confirmar Baja a Cuarentena
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Modal Reutilizable: Ajuste de Inventario / Merma de Stock en Lote -->
 <div class="modal fade" id="modalAjustarStockLote" tabindex="-1" aria-labelledby="modalAjustarLoteLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -392,6 +398,29 @@
             motivoInput.value = '';
             motivoInput.focus();
         }
+    });
+    document.addEventListener('click', function(ev) {
+        var btnC = ev.target && ev.target.closest ? ev.target.closest('.btn-abrir-cuarentena-lote') : null;
+        if (!btnC) return;
+        var formC = document.getElementById('formCuarentenaLote');
+        var nextC = document.getElementById('cuarentenaNextUrl');
+        var loteC = document.getElementById('cuarentenaLoteCod');
+        var medC = document.getElementById('cuarentenaMedNombre');
+        var cantC = document.getElementById('cuarentenaCantidad');
+        var ubicC = document.getElementById('cuarentenaUbicacion');
+        var motC = document.getElementById('cuarentenaMotivoInput');
+        if (formC) formC.setAttribute('action', btnC.getAttribute('data-action-url') || '');
+        if (nextC) nextC.value = window.location.pathname + window.location.search;
+        var vLote = btnC.getAttribute('data-lote') || '';
+        var vMed = btnC.getAttribute('data-medicamento') || '';
+        var vCant = btnC.getAttribute('data-cantidad') || '';
+        var vUbic = btnC.getAttribute('data-ubicacion') || '';
+        var vVenc = btnC.getAttribute('data-vencimiento') || '';
+        if (loteC) loteC.textContent = vLote;
+        if (medC) medC.textContent = vMed;
+        if (cantC) cantC.textContent = vCant;
+        if (ubicC) ubicC.textContent = vUbic;
+        if (motC) motC.value = 'Baja por vencimiento (' + vVenc + ') — Retiro físico de ' + vUbic;
     });
 })();
 </script>

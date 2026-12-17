@@ -530,7 +530,7 @@ def paciente_crear(request):
             fecha_nac_val = date.fromisoformat(fecha_nacimiento)
         except ValueError:
             return _render_error('La fecha de nacimiento ingresada no tiene un formato válido.')
-        if fecha_nac_val > date.today():
+        if fecha_nac_val > timezone.localdate():
             return _render_error('La fecha de nacimiento no puede ser futura.')
 
         tercero_rut_fmt = ''
@@ -631,6 +631,9 @@ def paciente_detalle(request, pk):
                     fecha_nac_val = date.fromisoformat(fecha_nac_raw)
                 except ValueError:
                     messages.error(request, 'La fecha de nacimiento no tiene un formato válido (AAAA-MM-DD).')
+                    return redirect('core:paciente_detalle', pk=paciente.pk)
+                if fecha_nac_val > timezone.localdate():
+                    messages.error(request, 'La fecha de nacimiento no puede ser futura.')
                     return redirect('core:paciente_detalle', pk=paciente.pk)
 
             anterior = {
@@ -2450,7 +2453,8 @@ def reiniciar_escenario(request):
         Lote, Medicamento, CategoriaMedicamento, Ubicacion
     )
 
-    LibroControlados.objects.all().delete()
+    with LibroControlados.permitir_reinicio_docente():
+        LibroControlados.objects.all().delete()
     DetalleDispensacion.objects.all().delete()
     CuotaGES.objects.all().delete()
     Dispensacion.objects.all().delete()
@@ -3115,7 +3119,8 @@ def escenario_reiniciar_completo(request, pk):
 
         # 1. Revertir cuotas GES, asientos de controlados de esas recetas y devolver stock físico consumido (agregado por lote)
         CuotaGES.objects.filter(dispensacion__receta_id__in=receta_ids).delete()
-        LibroControlados.objects.filter(receta_id__in=receta_ids).delete()
+        with LibroControlados.permitir_reinicio_docente():
+            LibroControlados.objects.filter(receta_id__in=receta_ids).delete()
 
         devoluciones_por_lote = {}
         for lid, cant in DetalleDispensacion.objects.filter(

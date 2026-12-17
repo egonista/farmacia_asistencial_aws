@@ -47,6 +47,7 @@ class AuditoriaInmutableAdmin(admin.ModelAdmin):
     list_filter = ('rol', 'accion')
     search_fields = ('usuario_username', 'accion', 'entidad_afectada')
     readonly_fields = ('timestamp', 'ip_origen', 'usuario', 'usuario_username', 'rol', 'accion', 'entidad_afectada', 'valores_anteriores', 'valores_nuevos')
+    actions = None
 
     def has_add_permission(self, request):
         return False
