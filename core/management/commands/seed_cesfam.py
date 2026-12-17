@@ -1420,77 +1420,6 @@ class Command(BaseCommand):
         )
         carro_unidosis.save(update_fields=['estado'])
 
-        # Carro 3: Carro de Paro N° 2 - Reanimación Pediátrica / IRA (7 ítems en 3 cajones)
-        carro_paro_ped, _ = CarroClinico.objects.get_or_create(
-            nombre='Carro de Paro N° 2 - Reanimación Pediátrica',
-            defaults={
-                'tipo': CarroClinico.TipoCarro.PARO,
-                'ubicacion_fisica': 'Box Urgencia Pediátrica / Sala IRA',
-                'estado': CarroClinico.EstadoCarro.COMPLETO,
-                'numero_precinto': 'PREC-2026-PARO-02',
-                'fecha_ultimo_precinto': datetime.now(timezone.utc) - timedelta(days=2),
-                'responsable_actual': usuarios_creados['enfermera_gonzalez'],
-            },
-        )
-        for med_pp, cant_pp, ubic_pp in [
-            (med_adrenalina, 6, 'Cajón 1 - Reanimación Pediátrica'),
-            (med_atropina, 6, 'Cajón 1 - Anticolinérgicos'),
-            (meds_ampliados['MED-URG-005'], 4, 'Cajón 2 - Corticoides / Anafilaxia'),
-            (meds_ampliados['MED-URG-006'], 4, 'Cajón 2 - Antihistamínicos'),
-            (med_salbutamol, 3, 'Cajón 2 - Broncodilatadores Rescate IRA'),
-            (ins_suero, 4, 'Cajón 3 - Soluciones Parenterales'),
-            (ins_jeringa, 10, 'Cajón 3 - Jeringas e Insumos'),
-        ]:
-            PlantillaItemCarro.objects.get_or_create(
-                carro=carro_paro_ped,
-                medicamento=med_pp,
-                defaults={
-                    'cantidad_requerida': cant_pp,
-                    'cantidad_actual': cant_pp,
-                    'ubicacion_en_carro': ubic_pp,
-                },
-            )
-        carro_paro_ped.estado = (
-            CarroClinico.EstadoCarro.COMPLETO
-            if carro_paro_ped.esta_completo
-            else CarroClinico.EstadoCarro.INCOMPLETO
-        )
-        carro_paro_ped.save(update_fields=['estado'])
-
-        # Carro 4: Carro Unidosis - Sala ERA / Respiratorio Adulto (5 ítems)
-        carro_unidosis_era, _ = CarroClinico.objects.get_or_create(
-            nombre='Carro Unidosis - Sala ERA / Respiratorio Adulto',
-            defaults={
-                'tipo': CarroClinico.TipoCarro.UNIDOSIS,
-                'ubicacion_fisica': 'Sala ERA / Kinesiología Respiratoria APS',
-                'estado': CarroClinico.EstadoCarro.COMPLETO,
-                'numero_precinto': '',
-                'responsable_actual': usuarios_creados['enfermera_gonzalez'],
-            },
-        )
-        for med_era, cant_era, ubic_era in [
-            (med_salbutamol, 4, 'Bandeja 1 - Broncodilatadores Rescate'),
-            (meds_ampliados['MED-RESP-002'], 3, 'Bandeja 1 - Corticoides Inhalatorios (GES-61)'),
-            (meds_ampliados['MED-RESP-003'], 3, 'Bandeja 1 - Anticolinérgicos EPOC (GES-38)'),
-            (meds_ampliados['MED-URG-005'], 4, 'Bandeja 2 - Corticoide Sistémico Crisis'),
-            (ins_suero, 6, 'Bandeja 3 - Suero Fisiológico Nebulización'),
-        ]:
-            PlantillaItemCarro.objects.get_or_create(
-                carro=carro_unidosis_era,
-                medicamento=med_era,
-                defaults={
-                    'cantidad_requerida': cant_era,
-                    'cantidad_actual': cant_era,
-                    'ubicacion_en_carro': ubic_era,
-                },
-            )
-        carro_unidosis_era.estado = (
-            CarroClinico.EstadoCarro.COMPLETO
-            if carro_unidosis_era.esta_completo
-            else CarroClinico.EstadoCarro.INCOMPLETO
-        )
-        carro_unidosis_era.save(update_fields=['estado'])
-
         # ----------------------------------------------------
         # 9. RECETAS MÉDICAS Y DISPENSACIÓN ASISTENCIAL GRATUITA
         # ----------------------------------------------------
@@ -2673,12 +2602,12 @@ class Command(BaseCommand):
         consigna_defensa = (
             "Guion Oficial Defensa 8 Minutos (50/50):\n"
             "• Egon (Admin + Técnico): Dashboard, Usuarios/Excel, Escenarios, 4 Reportes → Pacientes GES (16 crónicos / 10 patologías GES) y Dispensación estándar (REC-DEF-001 Héctor Riquelme o REC-DEF-002 Marcela Gutiérrez).\n"
-            "• Renato (Bodega + Q.F. + Clínico + Admin): Arsenal (31 fármacos), Inventario FEFO + Traspaso Bodega→Vitrina, CENABAST 3 etapas (quiebre Salbutamol), Controlado ISP (REC-DEF-005 Clonazepam o REC-DEF-006 Morfina) + Libro Foliado, 4 Carros Clínicos (Carro de Paro 11 ítems sellado -> consumo -> reposición FEFO) y cierre en Auditoría Inmutable (Admin)."
+            "• Renato (Bodega + Q.F. + Clínico + Admin): Arsenal (31 fármacos), Inventario FEFO + Traspaso Bodega→Vitrina, CENABAST 3 etapas (quiebre Salbutamol), Controlado ISP (REC-DEF-005 Clonazepam o REC-DEF-006 Morfina) + Libro Foliado, Carros Clínicos (Carro de Paro 11 ítems sellado + Carro Unidosis -> consumo -> reposición FEFO) y cierre en Auditoría Inmutable (Admin)."
         )
         desc_defensa = (
             'Escenario limpio y listo para la defensa en vivo (8 min): 16 pacientes crónicos GES cubriendo las 10 patologías '
             'MINSAL (HTA, DM2, EPOC, Asma, Hipotiroidismo, Depresión, Artrosis, Cuidados Paliativos, IAM y Neumonía ≥65), '
-            '8 recetas frescas (estándar + D.S. 404/405), quiebre de Salbutamol, semáforo FEFO y 4 Carros Clínicos sellados.'
+            '8 recetas frescas (estándar + D.S. 404/405), quiebre de Salbutamol, semáforo FEFO y los 2 Carros Clínicos oficiales (Paro + Unidosis) sellados.'
         )
 
         esc_defensa, creado_def = EscenarioSimulacion.objects.get_or_create(
@@ -2726,12 +2655,10 @@ class Command(BaseCommand):
             borradores_elim, _ = OrdenAbastecimiento.objects.filter(
                 estado__in=[OrdenAbastecimiento.EstadoOrden.PENDIENTE, OrdenAbastecimiento.EstadoOrden.ANULADA]
             ).delete()
-            # 2) Limpiar carros clínicos de prueba/duplicados fuera de los 4 canónicos y sellar los 4 canónicos al día
+            # 2) Limpiar carros clínicos de prueba/duplicados dejando SOLO los 2 oficiales del requerimiento (Paro + Unidosis)
             nombres_carros_canonicos = [
                 carro_paro.nombre,
-                carro_paro_ped.nombre,
                 carro_unidosis.nombre,
-                carro_unidosis_era.nombre,
             ]
             carros_extra_qs = CarroClinico.objects.exclude(nombre__in=nombres_carros_canonicos)
             carros_extra_ids = list(carros_extra_qs.values_list('id', flat=True))
@@ -2742,9 +2669,7 @@ class Command(BaseCommand):
                 carros_elim, _ = carros_extra_qs.delete()
             for carro_can, prec_nuevo in [
                 (carro_paro, 'PREC-2026-DEF-01'),
-                (carro_paro_ped, 'PREC-2026-PARO-02'),
                 (carro_unidosis, 'PREC-2026-UNI-02'),
-                (carro_unidosis_era, ''),
             ]:
                 for item_cp in carro_can.plantilla_items.all():
                     if item_cp.cantidad_actual != item_cp.cantidad_requerida:
@@ -2777,8 +2702,8 @@ class Command(BaseCommand):
             esc_defensa.marcar_actualizado()
             self.stdout.write(self.style.SUCCESS(
                 f"  [DEFENSA OK] Escenario '{esc_defensa.nombre}' activo (16 pacientes GES / 8 recetas), "
-                f"4 Carros sellados ({carros_elim} carro(s) extra eliminados), {borradores_elim} borrador(es) CENABAST limpiados, "
-                f"incidencias: {incidencias_def}"
+                f"2 Carros oficiales sellados (Paro + Unidosis, {carros_elim} carro(s) extra eliminados), "
+                f"{borradores_elim} borrador(es) CENABAST limpiados, incidencias: {incidencias_def}"
             ))
 
         self.stdout.write(self.style.SUCCESS("\n[EXITO] Base de datos relacional (PostgreSQL) y documental (MongoDB) pobladas correctamente."))

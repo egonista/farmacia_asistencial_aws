@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Script de preparación completa pre-defensa en AWS EC2 (Ubuntu + RDS + S3)
-# Actualiza código, puebla 31 fármacos, 10 patologías GES, 24 pacientes, 4 carros sellados,
+# Actualiza código, puebla 31 fármacos, 10 patologías GES, 24 pacientes, 2 carros oficiales (Paro + Unidosis),
 # limpia datos viejos de pruebas, cifra datos sensibles con Fernet y reinicia Gunicorn.
 set -euo pipefail
 
@@ -24,7 +24,7 @@ else
     sudo systemctl restart gunicorn
 fi
 
-echo "[3/5] Poblando catálogo completo (31 fármacos, 10 GES, 24 pacientes, 4 carros) y limpiando pruebas..."
+echo "[3/5] Poblando catálogo completo (31 fármacos, 10 GES, 24 pacientes, 2 carros oficiales) y limpiando pruebas..."
 .venv/bin/python manage.py seed_cesfam --preservar-usuarios --limpiar-defensa
 
 echo "[4/5] Cifrando datos sensibles con Fernet en Amazon RDS..."
